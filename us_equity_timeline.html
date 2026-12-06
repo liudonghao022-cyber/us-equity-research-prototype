@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>事件时间线 · 多源关联研判 v2</title>
+<script src="./echarts.min.js"></script>
+<style>
+:root{
+  --bg:#080c14;--panel:#101827;--panel2:#151f31;--border:#22304a;
+  --text:#e2e8f0;--muted:#8b9bb4;--dim:#5b6b85;
+  --accent:#3b82f6;--purple:#8b5cf6;--up:#ef4444;--down:#10b981;--warn:#f59e0b;--cyan:#06b6d4;--pink:#f472b6;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.app{min-height:100vh;display:flex;flex-direction:column}
+.topbar{background:linear-gradient(90deg,#0d1420,#111a2b);border-bottom:1px solid var(--border);padding:9px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:60}
+.brand{font-weight:800;font-size:15px;color:#fff;white-space:nowrap}.brand span{color:var(--accent)}
+.brand small{display:block;font-size:9px;color:var(--dim);font-weight:500;letter-spacing:1px}
+.sym input{background:#0a1120;border:1px solid var(--border);color:#fff;padding:6px 9px;border-radius:5px;width:110px;font-size:13px;font-weight:700;text-transform:uppercase;outline:none}
+.btn{background:var(--accent);color:#fff;border:none;padding:6px 12px;border-radius:5px;cursor:pointer;font-weight:600;font-size:11px}
+.quick{display:flex;gap:3px;flex-wrap:wrap;max-width:430px}
+.quick button{background:#16223a;border:1px solid var(--border);color:var(--muted);border-radius:4px;padding:3px 7px;cursor:pointer;font-size:10px}
+.quick button:hover,.quick button.on{border-color:var(--accent);color:#fff}
+.co{display:flex;align-items:center;gap:7px}.co .n{font-weight:700;font-size:14px;color:#fff}
+.tag{padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700;white-space:nowrap}
+.tag-us{background:rgba(59,130,246,.18);color:#60a5fa;border:1px solid rgba(59,130,246,.4)}
+.tag-20f{background:rgba(6,182,212,.18);color:#22d3ee;border:1px solid rgba(6,182,212,.4)}
+.tag-40f{background:rgba(139,92,246,.18);color:#a78bfa;border:1px solid rgba(139,92,246,.4)}
+.quote{margin-left:auto;display:flex;gap:13px}.quote div{font-size:9.5px;color:var(--muted)}.quote b{display:block;font-size:13px;color:#fff}
+.up{color:var(--up)!important}.down{color:var(--down)!important}
+.viewbar{display:flex;align-items:center;gap:5px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--border);flex-wrap:wrap;position:sticky;top:52px;z-index:50}
+.viewbar .vt{font-size:10px;color:var(--dim);margin-right:3px}
+.viewbar button{background:#16223a;border:1px solid var(--border);color:var(--muted);padding:6px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:600}
+.viewbar button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.viewbar .spacer{flex:1}
+.legend{display:flex;gap:8px;flex-wrap:wrap;font-size:9.5px;color:var(--muted);max-width:560px;justify-content:flex-end}
+.legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:2px}
+.layout{display:grid;grid-template-columns:200px 1fr 320px;gap:10px;padding:10px;flex:1;align-items:start}
+@media(max-width:1280px){.layout{grid-template-columns:1fr}.side,.detail{display:none}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.ph{padding:9px 12px;border-bottom:1px solid var(--border);background:var(--panel2);font-size:11.5px;font-weight:700;color:#fff;display:flex;align-items:center;gap:6px}
+.ph::before{content:"";width:3px;height:13px;background:var(--accent);border-radius:2px}
+.side,.detail{position:sticky;top:100px}
+.side-body{padding:10px}
+.filter-row{margin-bottom:12px}
+.filter-row h5{font-size:9.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.7px;margin-bottom:5px}
+.fitem{display:flex;align-items:center;gap:6px;padding:4px 6px;border-radius:4px;cursor:pointer;font-size:10.5px;color:var(--muted);margin-bottom:1px}
+.fitem:hover{background:#16223a}.fitem.off{opacity:.35}
+.fitem .fk{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.fitem .fc{margin-left:auto;font-size:9px;color:var(--dim);font-family:ui-monospace,monospace}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.stat{background:#0d1626;border:1px solid var(--border);border-radius:5px;padding:7px;text-align:center}
+.stat .v{font-size:16px;font-weight:800;color:#fff}.stat .l{font-size:9px;color:var(--muted);margin-top:1px}
+.view{display:none}.view.on{display:block}
+.flow-wrap{padding:12px 16px}
+.daygroup{position:relative;padding-left:92px;margin-bottom:5px}
+.dayline{position:absolute;left:74px;top:0;bottom:0;width:2px;background:var(--border)}
+.daylabel{position:absolute;left:0;top:10px;width:66px;text-align:right;font-family:ui-monospace,monospace;font-size:10px;color:var(--muted)}
+.daylabel .yr{display:block;font-size:8.5px;color:var(--dim)}
+.ev{position:relative;background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:10px 12px;margin-bottom:8px;cursor:pointer;transition:.15s}
+.ev:hover{border-color:var(--accent);transform:translateX(2px)}
+.ev::before{content:"";position:absolute;left:-21px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--c)}
+.ev.hl{border-color:var(--purple);box-shadow:0 0 0 1px var(--purple),0 0 18px rgba(139,92,246,.25)}
+.ev.dimmed{opacity:.3}
+.ev-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ev-src{font-size:9px;font-weight:800;padding:2px 6px;border-radius:3px}
+.ev-title{font-size:12px;font-weight:700;color:#fff;flex:1;min-width:170px}
+.ev-desc{font-size:10.5px;color:var(--muted);margin-top:4px;line-height:1.6}
+.ev-metrics{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.metric{background:#0d1626;border:1px solid var(--border);border-radius:4px;padding:3px 7px;font-size:9.5px;color:var(--muted)}
+.metric b{color:#e2e8f0;font-family:ui-monospace,monospace;margin-left:3px}
+.ev-bottom{display:flex;align-items:center;gap:9px;margin-top:8px;padding-top:7px;border-top:1px dashed var(--border);flex-wrap:wrap}
+.result{display:flex;align-items:center;gap:5px;font-size:10px;flex-wrap:wrap}
+.result .rl{color:var(--dim);font-size:9.5px}
+.result .rv{font-weight:800;font-family:ui-monospace,monospace;font-size:11px}
+.rel{margin-left:auto;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.rel .rt{font-size:9px;color:var(--dim)}
+.relchip{background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35);color:#c4b5fd;border-radius:10px;padding:1px 7px;font-size:9px;cursor:pointer}
+.relchip:hover{background:rgba(139,92,246,.28)}
+.chainbadge{font-size:8.5px;padding:2px 6px;border-radius:10px;font-weight:700}
+.matrix-wrap{padding:12px;overflow-x:auto}
+.matrix{display:grid;gap:3px;min-width:900px}
+.mrow{display:grid;grid-template-columns:110px repeat(12,minmax(62px,1fr));gap:3px;align-items:stretch}
+.mrowlabel{display:flex;align-items:center;font-size:10px;color:var(--muted);font-weight:600;padding-right:5px}
+.mcell{background:#0c1423;border:1px solid #1a2740;border-radius:4px;min-height:44px;padding:3px;display:flex;flex-direction:column;gap:1px;cursor:pointer}
+.mcell:hover{border-color:var(--accent);background:#111d33}.mcell.has{background:#132039}
+.mcell .dot{width:6px;height:6px;border-radius:50%;margin:2px auto}
+.mcell .mini{font-size:8px;color:var(--muted);text-align:center;line-height:1.2;max-height:20px;overflow:hidden}
+.mhead{display:grid;grid-template-columns:110px repeat(12,minmax(62px,1fr));gap:3px;margin-bottom:3px}
+.mhead div{font-size:9px;color:var(--dim);text-align:center;font-family:ui-monospace,monospace;padding:2px 0}
+.mtitles{display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap}.mtitles span{font-size:9.5px;color:var(--muted)}
+.mtitles i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px}
+.chain-wrap{padding:12px 16px}
+.chain-block{margin-bottom:16px}
+.chain-head{display:flex;align-items:center;gap:7px;margin-bottom:7px}
+.chain-head .cn{font-size:11px;font-weight:800;color:#fff}.chain-head .cd{font-size:9.5px;color:var(--dim)}
+.chain-flow{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding-bottom:5px}
+.cnode{background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:9px 11px;min-width:160px;max-width:190px;flex-shrink:0;cursor:pointer;transition:.15s}
+.cnode:hover{border-color:var(--cc)}
+.cnode .cdt{font-size:9px;color:var(--dim);font-family:ui-monospace,monospace}
+.cnode .ctt{font-size:11px;font-weight:700;color:#fff;margin:2px 0 4px;line-height:1.4}
+.cnode .crs{font-size:9.5px;color:#c4b5fd}.cnode .crs b{font-family:ui-monospace,monospace;font-size:10px}
+.carrow{display:flex;align-items:center;padding:0 5px;color:var(--dim);font-size:14px;flex-shrink:0}
+
+/* 10b5-1 门禁视图 */
+.gate-wrap{padding:14px 16px}
+.plan-tabs{display:flex;gap:5px;margin-bottom:12px;flex-wrap:wrap}
+.plan-tabs button{background:#16223a;border:1px solid var(--border);color:var(--muted);padding:6px 11px;border-radius:5px;cursor:pointer;font-size:10.5px}
+.plan-tabs button.on{background:var(--purple);border-color:var(--purple);color:#fff}
+.plan-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:7px;margin-bottom:12px}
+.pm{background:#0d1626;border:1px solid var(--border);border-radius:5px;padding:8px 10px}
+.pm .l{font-size:9px;color:var(--dim)}.pm .v{font-size:12px;font-weight:800;color:#fff;margin-top:2px}
+.gate-title{font-size:11px;color:#fff;font-weight:700;margin:14px 0 8px;display:flex;align-items:center;gap:6px}
+.gate-title::before{content:"";width:3px;height:13px;background:var(--purple);border-radius:2px}
+.gate-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:9px}
+.gate{background:#0d1626;border:1px solid var(--border);border-radius:6px;padding:11px;border-top:3px solid var(--dim)}
+.gate.pass{border-top-color:var(--down)}.gate.block{border-top-color:var(--up)}
+.gate .gh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.gate .gn{font-size:11px;font-weight:800;color:#fff}
+.gate .gs{font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px}
+.gate.pass .gs{background:rgba(16,185,129,.15);color:#6ee7b7}
+.gate.block .gs{background:rgba(239,68,68,.15);color:#fca5a5}
+.gate .gd{font-size:10px;color:var(--muted);line-height:1.6}
+.gate .gd b{color:#cbd5e1}
+.gate .gnote{font-size:9.5px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);color:var(--dim)}
+.simbar{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:9px 11px;margin-bottom:6px;flex-wrap:wrap}
+.simbar label{font-size:10px;color:var(--muted)}
+.simbar input{background:#0a1120;border:1px solid var(--border);color:#fff;padding:5px 8px;border-radius:4px;font-size:11px}
+.simbar .res{margin-left:auto;font-size:11px;font-weight:800}
+.trigger-box{background:linear-gradient(135deg,#131d33,#17213a);border:1px solid var(--purple);border-radius:6px;padding:10px 12px;margin-top:10px}
+.trigger-box h5{font-size:10.5px;color:#c4b5fd;margin-bottom:6px}
+.trigger-box ul{list-style:none;display:flex;flex-wrap:wrap;gap:5px}
+.trigger-box li{background:#0d1626;border:1px solid rgba(139,92,246,.3);border-radius:4px;padding:3px 8px;font-size:9.5px;color:#cbd5e1}
+.disc-box{background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.25);border-radius:6px;padding:9px 11px;margin-top:10px;font-size:10px;color:#93c5fd;line-height:1.7}
+
+/* 日历视图 */
+.cal-wrap{padding:14px 16px}
+.cal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.cal-card{background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:12px;border-left:3px solid var(--cc)}
+.cal-card h4{font-size:11px;color:#fff;margin-bottom:9px;display:flex;align-items:center;gap:6px}
+.cal-item{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #1a2740;font-size:10.5px}
+.cal-item:last-child{border:none}
+.cal-item .cd{color:var(--dim);font-family:ui-monospace,monospace;font-size:9.5px}
+.cal-item .cl{color:#cbd5e1}.cal-item .cv{color:#fff;font-family:ui-monospace,monospace;font-weight:700}
+.cal-item .soon{color:var(--warn);font-size:9px}
+
+/* 详情面板 */
+.detail-body{padding:11px}
+.d-empty{color:var(--dim);font-size:11px;text-align:center;padding:32px 10px;line-height:1.8}
+.d-src{font-size:9px;font-weight:800;padding:2px 6px;border-radius:3px;display:inline-block}
+.d-title{font-size:13px;font-weight:800;color:#fff;margin:7px 0}
+.d-date{font-size:10px;color:var(--dim);font-family:ui-monospace,monospace;margin-bottom:7px}
+.d-desc{font-size:10.5px;color:var(--muted);line-height:1.7;margin-bottom:9px}
+.d-sec{margin-top:11px}.d-sec h5{font-size:9.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.7px;margin-bottom:5px;border-bottom:1px solid var(--border);padding-bottom:4px}
+.d-metric{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1a2740;font-size:10.5px}
+.d-metric span{color:var(--muted)}.d-metric b{color:#e2e8f0;font-family:ui-monospace,monospace}
+.d-result{background:#0d1626;border:1px solid var(--border);border-left:3px solid var(--warn);border-radius:5px;padding:8px 10px;margin-top:7px}
+.d-result .rv{font-size:18px;font-weight:800;font-family:ui-monospace,monospace}.d-result .rl{font-size:9.5px;color:var(--muted);margin-top:2px}
+.d-rel{display:flex;flex-direction:column;gap:4px}
+.d-rel button{background:#16223a;border:1px solid rgba(139,92,246,.3);color:#c4b5fd;border-radius:4px;padding:5px 8px;text-align:left;cursor:pointer;font-size:10px}
+.d-rel button:hover{background:rgba(139,92,246,.2)}
+.footer{padding:9px 16px;color:var(--dim);font-size:9.5px;text-align:center;border-top:1px solid var(--border)}
+.note{font-size:9.5px;color:var(--dim);line-height:1.7;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">TIMELINE<span>DESK</span><small>EVENT-LINKED RESEARCH v2</small></div>
+    <div class="sym"><input id="symbolInput" value="AAPL" maxlength="8"><button class="btn" id="loadBtn" style="margin-left:4px">加载</button></div>
+    <div class="quick" id="quick"></div>
+    <div class="co"><span class="n" id="cname">—</span><span class="tag" id="tag">—</span></div>
+    <div class="quote"><div>最新价<b id="price">—</b></div><div>市值<b id="cap">—</b></div><div>净资产<b id="equity">—</b></div></div>
+  </header>
+
+  <div class="viewbar">
+    <span class="vt">视图</span>
+    <button class="on" data-v="flow" onclick="switchView('flow')">① 事件流</button>
+    <button data-v="matrix" onclick="switchView('matrix')">② 多轨道</button>
+    <button data-v="chain" onclick="switchView('chain')">③ 因果链</button>
+    <button data-v="gate" onclick="switchView('gate')">④ 10b5-1 减持门禁</button>
+    <button data-v="cal" onclick="switchView('cal')">⑤ 公司日历</button>
+    <span class="spacer"></span>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="layout">
+    <aside class="panel side"><div class="ph">筛选与统计</div><div class="side-body">
+      <div class="filter-row"><h5>事件类型</h5><div id="filters"></div></div>
+      <div class="filter-row"><h5>关联链</h5><div id="chainFilters"></div></div>
+      <div class="filter-row"><h5>统计</h5><div class="stat-grid" id="stats"></div></div>
+    </div></aside>
+    <main class="panel">
+      <div class="ph" id="viewTitle">事件流 · 按时间串联全部关联事件</div>
+      <div class="view on" id="v-flow"><div class="flow-wrap" id="flow"></div></div>
+      <div class="view" id="v-matrix"><div class="matrix-wrap" id="matrix"></div></div>
+      <div class="view" id="v-chain"><div class="chain-wrap" id="chain"></div></div>
+      <div class="view" id="v-gate"><div class="gate-wrap" id="gate"></div></div>
+      <div class="view" id="v-cal"><div class="cal-wrap" id="cal"></div></div>
+    </main>
+    <aside class="panel detail"><div class="ph">事件详情 · 结果</div>
+      <div class="detail-body" id="detail"><div class="d-empty">点击任意事件节点<br>查看完整结果与关联链 ↗</div></div>
+    </aside>
+  </div>
+  <div class="footer">原型演示 · 数据为模拟生成，仅用于产品设计验证，不构成投资建议</div>
+</div>
+
+<script>
+/* ============ 配置 ============ */
+const CFG={
+  AAPL:{name:"Apple Inc.",type:"US",cap:"3.52T",price:228.5,eq:"正",ops:["iPhone出货(M)","服务收入增速","活跃设备(亿)"],u:["M","%","亿"],b:[48,12,22],risk:null},
+  NVDA:{name:"NVIDIA Corp.",type:"US",cap:"3.41T",price:138.5,eq:"正",ops:["数据中心(B)","GPU出货(M)","毛利率"],u:["B","M","%"],b:[26,4.8,74],risk:null},
+  MSFT:{name:"Microsoft Corp.",type:"US",cap:"3.28T",price:436.2,eq:"正",ops:["Azure增速","M365订阅(M)","Teams月活(M)"],u:["%","M","M"],b:[33,74,320],risk:null},
+  TSLA:{name:"Tesla Inc.",type:"US",cap:"1.12T",price:352.6,eq:"正",ops:["交付量(万辆)","单车收入(万$)","超充桩(万)"],u:["万辆","万$","万"],b:[46,6.2,6.4],risk:null},
+  RIVN:{name:"Rivian Automotive",type:"US",cap:"14.2B",price:14.3,eq:"负",ops:["交付量(辆)","单车毛利($)","现金消耗(亿$)"],u:["辆","$","亿$"],b:[13000,-3200,15],risk:"持续亏损+净资产为负"},
+  BABA:{name:"Alibaba Group",type:"20F",cap:"218B",price:89.3,eq:"正",ops:["GMV增速","月活(亿)","云收入增速"],u:["%","亿","%"],b:[8,9.3,13],risk:null},
+  SHOP:{name:"Shopify Inc.",type:"40F",cap:"124B",price:92.8,eq:"正",ops:["GMV(B)","订阅增速","商户(M)"],u:["B","%","M"],b:[68,29,2.6],risk:null},
+  TSM:{name:"TSMC",type:"20F",cap:"980B",price:192.4,eq:"正",ops:["晶圆出货(万片)","先进制程占比","产能利用率"],u:["万片","%","%"],b:[38,62,94],risk:null},
+  PDD:{name:"PDD Holdings",type:"20F",cap:"148B",price:106.8,eq:"正",ops:["GMV增速","活跃买家(亿)","Temu收入(B)"],u:["%","亿","B"],b:[22,9.2,18],risk:null},
+  NIO:{name:"NIO Inc.",type:"20F",cap:"12.4B",price:5.24,eq:"负",ops:["交付量(辆)","单车收入(万元)","门店数"],u:["辆","万","家"],b:[22000,28.5,450],risk:"持续亏损+不满足上市标准"},
+  JD:{name:"JD.com Inc.",type:"20F",cap:"62B",price:38.6,eq:"正",ops:["GMV增速","活跃用户(亿)","履约费率"],u:["%","亿","%"],b:[7,5.8,6.2],risk:null}
+};
+const SYMS=["AAPL","NVDA","MSFT","TSLA","BABA","SHOP","TSM","PDD","NIO","RIVN","JD"];
+const TM={US:{l:"美国本土发行人",c:"tag-us",a:"10-K",q:"10-Q"},"20F":{l:"FPI外国发行人(20-F)",c:"tag-20f",a:"20-F",q:"6-K"},"40F":{l:"加拿大MJDS(40-F)",c:"tag-40f",a:"40-F",q:"6-K"}};
+const CAT={
+  ipo:{l:"IPO",c:"#e2e8f0"},lockup:{l:"锁定期解禁",c:"#14b8a6"},init:{l:"初始内部人交易",c:"#ec4899"},
+  filing:{l:"SEC披露",c:"#3b82f6"},mda:{l:"MD&A",c:"#6366f1"},kpi:{l:"运营KPI",c:"#06b6d4"},
+  guidance:{l:"盈利指引",c:"#f97316"},analyst:{l:"预测变更",c:"#10b981"},
+  plan:{l:"10b5-1计划",c:"#8b5cf6"},insider:{l:"内部人交易",c:"#f472b6"},
+  event:{l:"公司事件",c:"#f59e0b"},calendar:{l:"公司日历",c:"#84cc16"},delist:{l:"退市风险",c:"#dc2626"}
+};
+const CHAIN={earnings:{l:"财报周期链",c:"#3b82f6"},insider:{l:"减持计划链",c:"#8b5cf6"},expect:{l:"预期修正链",c:"#10b981"},event:{l:"重大事件链",c:"#f59e0b"},risk:{l:"退市风险链",c:"#dc2626"},cal:{l:"公司日历链",c:"#84cc16"}};
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const r2=(x,n=2)=>Number(x.toFixed(n)),ds=d=>d.toISOString().slice(0,10);
+const pct=x=>(x>0?"+":"")+x.toFixed(2)+"%",cc=x=>x>0?"up":x<0?"down":"";
+
+/* ============ 数据生成 ============ */
+function genData(sym){
+  const cfg=CFG[sym]||{name:sym,type:"US",cap:"—",price:100,eq:"正",ops:["营收增速","用户","毛利率"],u:["%","M","%"],b:[8,10,40],risk:null};
+  const rnd=rng(hash(sym)),meta=TM[cfg.type],qs=[];
+  for(let i=5;i>=0;i--){
+    const d=new Date(2025,7-i*3,28),rev=+(18+rnd()*14+i*.6).toFixed(1),eps=+(.9+rnd()*.7+i*.03).toFixed(2);
+    const cons=+(eps*(.93+rnd()*.1)).toFixed(2),revCons=+(rev*(.96+rnd()*.06)).toFixed(1);
+    qs.push({p:d.getFullYear()+"Q"+(Math.floor(d.getMonth()/3)+1),date:ds(d),rev,revYoY:r2(4+rnd()*12,1),gm:r2(38+rnd()*12,1),
+      eps,cons,es:r2((eps-cons)/Math.abs(cons)*100,1),rs:r2((rev-revCons)/revCons*100,1),
+      op:cfg.b.map((_,j)=>r2(cfg.b[j]*(.85+rnd()*.3),cfg.u[j]==="%"||cfg.u[j]==="万$"?1:0)),
+      opC:cfg.b.map((_,j)=>r2(cfg.b[j]*(.86+rnd()*.22),cfg.u[j]==="%"||cfg.u[j]==="万$"?1:0)),
+      wr:r2((rnd()-.35)*9,2),mda:["流动性充足，资本开支聚焦产能扩张","毛利率改善来自产品结构优化与规模效应","关注汇率与供应链集中度风险"][Math.floor(rnd()*3)],
+      gOld:r2(eps*3.6,rnd()>.5?1:2),gNew:r2(eps*3.6*(rnd()>.45?1.12:.88),rnd()>.5?1:2)});
+  }
+  /* 10b5-1 计划（含限制条件 / 触发条件 / 定期报告披露） */
+  const plans=[
+    {id:"P-2025-08",adopt:"2025-08-12",cool:"2025-11-10",first:"2025-11-18",end:"2026-08-12",st:"执行中",sh:180000,ex:112000,who:"Tim Cook / CEO",
+      lim:{blackout:"财报披露前 15 天 至 披露后 2 个交易日",rule144:"每 90 天 ≤ 流通股 1% 或 平均周成交量（取低）",market:"仅 NYSE/NASDAQ 常规交易时段 9:30–16:00",price:r2(cfg.price*.94,1),daily:50000},
+      trig:["股价 ≥ $"+r2(cfg.price*.94,1),"非黑窗期","Rule144 额度充足","交易所正常开市"],
+      disc:["10-Q 2025Q3 · 注 14 关联交易","10-K 2025 · 注 18 内部人交易"]},
+    {id:"P-2026-01",adopt:"2026-01-20",cool:"2026-05-20",first:"2026-05-28",end:"2027-01-20",st:"执行中",sh:95000,ex:41000,who:"Luca Maestri / CFO",
+      lim:{blackout:"财报披露前 15 天 至 披露后 2 个交易日",rule144:"每 90 天 ≤ 流通股 1% 或 平均周成交量（取低）",market:"仅常规交易时段 · 禁止开盘/收盘集合竞价",price:r2(cfg.price*.9,1),daily:30000},
+      trig:["股价 ≥ $"+r2(cfg.price*.9,1),"非黑窗期","单日 ≤ 30,000 股","交易所正常开市"],
+      disc:["10-Q 2026Q1 · 注 12 管理层交易安排","10-Q 2026Q2 · 注 11 计划修订"]}
+  ];
+  const ins=[];
+  for(let i=0;i<9;i++){
+    const d=new Date(2026,10-i*11,4+Math.floor(rnd()*18)),plan=rnd()>.42;
+    ins.push({date:ds(d),who:["Tim Cook / CEO","Luca Maestri / CFO","K. Adams / EVP","A. Levinson / 董事"][Math.floor(rnd()*4)],
+      type:plan||rnd()>.15?"卖出":"买入",sh:Math.round((8+rnd()*60))*1000,price:r2(cfg.price*(.9+rnd()*.18),2),
+      plan:plan?["P-2025-08","P-2026-01"][Math.floor(rnd()*2)]:null,gift:rnd()<.08,ret20:r2((rnd()-.45)*12,2),ret60:r2((rnd()-.42)*18,2)});
+  }
+  /* 分析师预测变更（结构化：EPS / 营收 / 目标价 / 评级） */
+  const revs=[];
+  for(let i=0;i<10;i++){
+    const d=new Date(2026,10-i*8,3+Math.floor(rnd()*20)),act=rnd()>.4?1:-1,old=r2(cfg.price*(.85+rnd()*.2),1);
+    revs.push({date:ds(d),firm:["摩根士丹利","高盛","摩根大通","美银","瑞银","花旗"][Math.floor(rnd()*6)],
+      analyst:["A. Kumar","S. Chen","M. Wilson","J. Park"][Math.floor(rnd()*4)],act:act>0?"上调":"下调",
+      epsOld:r2(qs[5].eps*(.85+rnd()*.2),2),epsNew:r2(qs[5].eps*(.88+rnd()*.3),2),
+      revOld:r2(qs[5].rev*(.9+rnd()*.15),1),revNew:r2(qs[5].rev*(.92+rnd()*.2),1),
+      tpOld:old,tpNew:r2(old*(1+act*(.03+rnd()*.06)),1),
+      rateOld:rnd()>.5?"持有":"买入",rateNew:act>0?"买入":"持有"});
+  }
+  /* 公司日历 */
+  const cal={earn:"2026-10-29",div:"2026-11-14",agm:"2027-02-18",opt:"2026-12-18",split:cfg.type==="US"?"2020-08-31":null};
+  return {sym,cfg,meta,qs,plans,ins,revs,cal};
+}
+
+/* ============ 事件融合 ============ */
+let D=null,EV=[],sel=null,activeCat=new Set(Object.keys(CAT)),activeChain=new Set(Object.keys(CHAIN)),curPlan=0;
+function buildEvents(){
+  let autoId=0;
+  const ev=[],add=e=>{if(!e.id)e.id="AUTO_"+(++autoId);e.ts=new Date(e.date).getTime();ev.push(e)};
+  const c=D.cfg,m=D.meta;
+
+  const recentIPO=["RIVN"]; // 仅近期 IPO 公司有初始内部人交易与锁定期解禁
+  const ipoDate=c.recentIPO||(recentIPO.includes(D.sym)?"2024-01-11":"2012-08-10");
+  add({date:ipoDate,cat:"ipo",src:"IPO",title:"IPO / F-1 上市",desc:"纳斯达克挂牌上市",chain:null,metrics:[],result:null});
+  if(recentIPO.includes(D.sym)||c.recentIPO){
+    add({date:ipoDate,cat:"init",src:"Form 3",title:"高管 / 大股东初始持股披露",
+      desc:"上市时内部人初始持股：CEO 4.2%、CFO 0.8%、机构股东 12.5%（Form 3 初始申报）",chain:"insider",pid:"INIT",
+      metrics:[{l:"CEO",v:"4.2%"},{l:"CFO",v:"0.8%"},{l:"机构",v:"12.5%"}],result:{v:null,l:"初始持仓 · 后续变动看 Form 4",extra:[]}});
+    const lock=new Date(new Date(ipoDate).getTime()+180*864e5);
+    add({date:ds(lock),cat:"lockup",src:"Lock-up",title:"锁定期解禁（IPO 180 天）",
+      desc:"IPO 前股东锁定期届满，约 3.8 亿股可流通；解禁前后成交量放大",chain:"insider",pid:"INIT",
+      metrics:[{l:"解禁股数",v:"380M"},{l:"占比",v:"4.1%"}],result:{v:-2.4,l:"解禁窗口收益",extra:[{l:"成交量",v:"2.3×"}]}});
+  }
+
+  D.qs.forEach(q=>{
+    add({id:"Q_"+q.p,date:q.date,cat:"filing",src:m.q,title:q.p+" 财报发布",
+      desc:`营收 ${q.rev}B（YoY ${pct(q.revYoY)}）· GAAP EPS ${q.eps} · ${m.q==="6-K"?"业绩稿附件":"定期报告"}`,chain:"earnings",period:q.p,
+      metrics:[{l:"营收",v:q.rev+"B"},{l:"EPS",v:q.eps},{l:"毛利率",v:q.gm+"%"}],
+      result:{v:q.wr,l:"事件窗口[-5,+10]收益",extra:[{l:"EPS惊喜",v:pct(q.es)},{l:"营收惊喜",v:pct(q.rs)}]}});
+    add({id:"MD_"+q.p,date:q.date,cat:"mda",src:"MD&A",title:q.p+" 管理层讨论与分析",
+      desc:c.ops.map((n,i)=>`${n.split("(")[0]} ${q.op[i]}`).join(" · ")+"；"+q.mda,chain:"earnings",period:q.p,
+      metrics:[{l:"业绩驱动",v:q.mda.slice(0,12)},{l:"资本承诺",v:"见附注"}],
+      result:{v:q.gm,l:"毛利率（MD&A 讨论基准）",extra:[{l:"流动性",v:"充足"}]}});
+    add({id:"OP_"+q.p,date:q.date,cat:"kpi",src:"业绩稿附件",title:q.p+" 运营 KPI 落盘",
+      desc:c.ops.map((n,i)=>`${n.split("(")[0]} ${q.op[i]}`).join(" · ")+"（非会计口径，需 metric_definition 标签）",chain:"earnings",period:q.p,
+      metrics:c.ops.map((n,i)=>({l:n.split("(")[0],v:q.op[i]+(c.u[i]==="%"?"%":"")})),
+      result:{v:r2((q.op[0]-q.opC[0])/q.opC[0]*100,2),l:"运营指标惊喜率",extra:[{l:"口径",v:"公司自定义"}]}});
+    const g=r2((q.gNew-q.gOld)/q.gOld*100,1);
+    add({id:"GU_"+q.p,date:ds(new Date(new Date(q.date).getTime()+3*864e5)),cat:"guidance",src:"业绩指引",title:q.p+" 盈利指引"+(g>0?"上调":"下调"),
+      desc:`FY EPS 指引 ${q.gOld} → ${q.gNew}（${g>0?"上调":"下调"} ${Math.abs(g)}%）· 同步更新营收指引`,chain:"earnings",period:q.p,
+      metrics:[{l:"旧 EPS 指引",v:q.gOld},{l:"新 EPS 指引",v:q.gNew},{l:"方向",v:g>0?"上调":"下调"}],
+      result:{v:r2(g*.6,2),l:"指引公告日股价反应",extra:[{l:"vs 市场预期",v:pct(r2(g-2,1))}]}});
+  });
+
+  D.revs.forEach((r,i)=>add({id:"AN_"+i,date:r.date,cat:"analyst",src:"机构研报",title:`${r.firm} ${r.act}预测（${r.analyst}）`,
+    desc:`EPS ${r.epsOld}→${r.epsNew} · 营收 ${r.revOld}→${r.revNew}B · 目标价 ${r.tpOld}→${r.tpNew} · 评级 ${r.rateOld}→${r.rateNew}`,chain:"expect",
+    metrics:[{l:"EPS",v:r.epsOld+"→"+r.epsNew},{l:"营收",v:r.revOld+"→"+r.revNew},{l:"目标价",v:r.tpOld+"→"+r.tpNew},{l:"评级",v:r.rateNew}],
+    result:{v:r2((r.tpNew-r.tpOld)/r.tpOld*100,2),l:"目标价修正幅度",extra:[{l:"EPS修正",v:pct(r2((r.epsNew-r.epsOld)/r.epsOld*100,2))}]}}));
+
+  D.plans.forEach(p=>{
+    add({id:"PL_"+p.id,date:p.adopt,cat:"plan",src:m.q+"/"+m.a,title:`10b5-1 计划采纳 ${p.id}`,
+      desc:`${p.who} · 授权 ${(p.sh/1000).toFixed(0)}K 股 · 冷却期至 ${p.cool} · 披露于 ${p.disc[0]}`,chain:"insider",pid:p.id,
+      metrics:[{l:"授权股数",v:(p.sh/1000).toFixed(0)+"K"},{l:"冷却期结束",v:p.cool},{l:"披露",v:p.disc[0].split("·")[0]}],
+      result:{v:r2(p.ex/p.sh*100,1),l:"计划执行进度",extra:[{l:"定期报告披露",v:p.disc.length+"处"}]}});
+    add({id:"PC_"+p.id,date:p.cool,cat:"plan",src:"冷却期届满",title:`10b5-1 冷却期结束 ${p.id}`,
+      desc:`满足 2022 新规：董事/高管须等待 2 个完整财报日或 90 天（取短、最长 120 天）`,chain:"insider",pid:p.id,
+      metrics:[{l:"计划",v:p.id},{l:"规则",v:"90天/2财报日"}],result:{v:null,l:"此后方可按计划执行",extra:[]}});
+    add({id:"PF_"+p.id,date:p.first,cat:"plan",src:"10b5-1执行",title:`10b5-1 首次执行 ${p.id}`,
+      desc:`冷却期后首次卖出 · 限制：${p.lim.rule144} · 价格门槛 $${p.lim.price}`,chain:"insider",pid:p.id,
+      metrics:[{l:"价格门槛",v:"$"+p.lim.price},{l:"单日上限",v:(p.lim.daily/1000).toFixed(0)+"K"}],result:{v:null,l:"计划内卖出 · 市场信号弱",extra:[]}});
+  });
+
+  D.ins.filter(x=>!x.gift).forEach((x,i)=>add({id:"IN_"+i,date:x.date,cat:"insider",src:"Form 4",title:`内部人${x.type} · ${x.who}`,
+    desc:`${(x.sh/1000).toFixed(0)}K 股 @ ${x.price} · ${x.plan?"10b5-1 计划内（"+x.plan+"）":"自主交易（信号强）"}`,chain:"insider",pid:x.plan,
+    metrics:[{l:"股数",v:(x.sh/1000).toFixed(0)+"K"},{l:"价格",v:x.price},{l:"性质",v:x.plan?"计划内":"自主"}],
+    result:{v:x.ret20,l:"交易后20日超额收益",extra:[{l:"后60日",v:pct(x.ret60)}]}}));
+
+  [["2026-06-10","8-K 股票回购授权",1.8,-2.0],["2026-04-22","8-K 高管变动(CFO)",-2.3,4.6],
+   ["2025-11-18","6-K 业绩指引上调",4.1,3.8],["2025-09-30","8-K 并购公告",2.6,7.2]].forEach((e,i)=>
+    add({id:"EV_"+i,date:e[0],cat:"event",src:"8-K/6-K",title:e[1],desc:"重大事件 · 股价跳空 / 成交量 / IV 脉冲",chain:"event",
+      metrics:[{l:"表单",v:e[1].slice(0,4)}],result:{v:e[2],l:"当日股价反应",extra:[{l:"IV变化",v:pct(e[3])}]}}));
+
+  [["财报日",D.cal.earn],["除息分红日",D.cal.div],["股东大会日",D.cal.agm],["期权到期日",D.cal.opt]].concat(D.cal.split?[["拆股日",D.cal.split]]:[]).forEach((x,i)=>
+    add({id:"CA_"+i,date:x[1],cat:"calendar",src:"公司日历",title:x[0],desc:"预定公司日历事件 · 影响行情与事件窗口",chain:"cal",
+      metrics:[{l:"类型",v:x[0]}],result:{v:null,l:"未来事件 · 待观测",extra:[]}}));
+
+  if(c.risk){
+    add({date:"2026-09-30",cat:"delist",src:"交易所通知",title:"退市风险：持续亏损 / 净资产为负",
+      desc:c.risk+" · 触发交易所上市标准审查；需披露整改计划，否则面临停牌与退市",chain:"risk",metrics:[{l:"净资产",v:c.eq},{l:"风险项",v:c.risk}],
+      result:{v:-8.6,l:"风险披露当日股价",extra:[{l:"整改期限",v:"18个月"}]}});
+    add({date:"2026-10-15",cat:"delist",src:"合规函",title:"不满足交易所上市标准（低价/市值）",
+      desc:"连续 30 个交易日股价低于 $1 或市值不达标 · 进入合规观察期",chain:"risk",metrics:[{l:"股价",v:c.price},{l:"标准",v:"$1/30日"}],
+      result:{v:-3.2,l:"合规函公告日股价",extra:[{l:"观察期",v:"180天"}]}});
+  }
+
+  ev.forEach(e=>e.ts=new Date(e.date).getTime());ev.sort((a,b)=>b.ts-a.ts);
+  ev.forEach(e=>e.rel=[]);
+  const link=(a,b)=>{if(a===b)return;if(!a.rel.includes(b.id))a.rel.push(b.id);if(!b.rel.includes(a.id))b.rel.push(a.id)};
+  Object.keys(CHAIN).forEach(ch=>{const a=ev.filter(e=>e.chain===ch).sort((x,y)=>x.ts-y.ts);for(let i=0;i<a.length-1;i++)link(a[i],a[i+1])});
+  const byP={};ev.filter(e=>e.period).forEach(e=>{(byP[e.period]=byP[e.period]||[]).push(e)});
+  Object.values(byP).forEach(a=>a.forEach((x,i)=>a.slice(i+1).forEach(y=>link(x,y))));
+  const byId={};ev.filter(e=>e.pid).forEach(e=>{(byId[e.pid]=byId[e.pid]||[]).push(e)});
+  Object.values(byId).forEach(a=>a.forEach((x,i)=>a.slice(i+1).forEach(y=>link(x,y))));
+  EV=ev;
+}
+
+/* ============ 渲染层 ============ */
+const $=id=>document.getElementById(id);
+function visible(e){return activeCat.has(e.cat)&&(!e.chain||activeChain.has(e.chain))}
+function renderHeader(){
+  $("cname").textContent=D.cfg.name;
+  const t=$("tag");t.className="tag "+D.meta.c;t.textContent=D.meta.l;
+  $("price").textContent=D.cfg.price;$("cap").textContent=D.cfg.cap;
+  const eq=$("equity");eq.textContent=D.cfg.eq;eq.className=D.cfg.eq==="负"?"up":"";
+  $("quick").innerHTML=SYMS.map(s=>`<button class="${s===D.sym?"on":""}" onclick="load('${s}')">${s}</button>`).join("");
+  $("legend").innerHTML=Object.keys(CAT).map(k=>`<span><i style="background:${CAT[k].c}"></i>${CAT[k].l}</span>`).join("");
+}
+function renderFilters(){
+  const cc1={};EV.forEach(e=>cc1[e.cat]=(cc1[e.cat]||0)+1);
+  $("filters").innerHTML=Object.keys(CAT).map(k=>`<div class="fitem ${activeCat.has(k)?"":"off"}" onclick="togCat('${k}')">
+    <span class="fk" style="background:${CAT[k].c}"></span>${CAT[k].l}<span class="fc">${cc1[k]||0}</span></div>`).join("");
+  const chc={};EV.forEach(e=>{if(e.chain)chc[e.chain]=(chc[e.chain]||0)+1});
+  $("chainFilters").innerHTML=Object.keys(CHAIN).map(k=>`<div class="fitem ${activeChain.has(k)?"":"off"}" onclick="togChain('${k}')">
+    <span class="fk" style="background:${CHAIN[k].c}"></span>${CHAIN[k].l}<span class="fc">${chc[k]||0}</span></div>`).join("");
+  const vis=EV.filter(visible);
+  $("stats").innerHTML=`
+    <div class="stat"><div class="v">${vis.length}</div><div class="l">可见事件</div></div>
+    <div class="stat"><div class="v">${vis.filter(e=>e.result&&e.result.v>0).length}</div><div class="l">正结果</div></div>
+    <div class="stat"><div class="v">${vis.reduce((s,e)=>s+e.rel.length,0)/2|0}</div><div class="l">关联对</div></div>
+    <div class="stat"><div class="v">${D.plans.length}</div><div class="l">10b5-1计划</div></div>`;
+}
+function togCat(k){activeCat.has(k)?activeCat.delete(k):activeCat.add(k);renderAll()}
+function togChain(k){activeChain.has(k)?activeChain.delete(k):activeChain.add(k);renderAll()}
+
+/* ① 事件流 */
+function renderFlow(){
+  const vis=EV.filter(visible),g={};vis.forEach(e=>{const k=e.date.slice(0,7);(g[k]=g[k]||[]).push(e)});
+  $("flow").innerHTML=Object.keys(g).map(m=>`<div class="daygroup"><div class="dayline"></div>
+    <div class="daylabel">${m}<span class="yr">${g[m].length} 事件</span></div>
+    ${g[m].map(e=>{
+      const c=CAT[e.cat].c;
+      const met=e.metrics.map(x=>`<span class="metric">${x.l}<b>${x.v}</b></span>`).join("");
+      const res=e.result?`<div class="result"><span class="rl">${e.result.l}</span>
+        <span class="rv ${e.result.v!==null?cc(e.result.v):""}">${e.result.v!==null?pct(e.result.v):"—"}</span>
+        ${e.result.extra.map(x=>`<span class="metric">${x.l}<b>${x.v}</b></span>`).join("")}</div>`:"";
+      const rel=e.rel.length?`<div class="rel"><span class="rt">关联${e.rel.length}</span>
+        ${e.rel.slice(0,4).map(id=>`<span class="relchip" onclick="event.stopPropagation();focusEvent('${id}')">${id.split("_")[0]}</span>`).join("")}</div>`:"";
+      const ch=e.chain?`<span class="chainbadge" style="background:${CHAIN[e.chain].c}22;color:${CHAIN[e.chain].c}">${CHAIN[e.chain].l}</span>`:"";
+      return `<div class="ev ${sel===e.id?"hl":""}" style="--c:${c}" onclick="selectEvent('${e.id}')">
+        <div class="ev-top"><span class="ev-src" style="background:${c}25;color:${c}">${e.src}</span>
+          <span class="ev-title">${e.title}</span>${ch}</div>
+        <div class="ev-desc">${e.desc}</div>${met?`<div class="ev-metrics">${met}</div>`:""}
+        <div class="ev-bottom">${res}${rel}</div></div>`;
+    }).join("")}</div>`).join("");
+}
+/* ② 多轨道 */
+function renderMatrix(){
+  const months=[];for(let i=11;i>=0;i--){const x=new Date(2026,11-i,1);months.push(x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0"))}
+  const cats=["filing","mda","kpi","guidance","analyst","insider","plan","event","calendar","delist"];
+  let h=`<div class="mtitles">${cats.map(k=>`<span><i style="background:${CAT[k].c}"></i>${CAT[k].l}</span>`).join("")}</div>`;
+  h+=`<div class="matrix"><div class="mhead"><div></div>${months.map(m=>`<div>${m.slice(5)}</div>`).join("")}</div>`;
+  cats.forEach(k=>{
+    h+=`<div class="mrow"><div class="mrowlabel"><i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${CAT[k].c};margin-right:5px"></i>${CAT[k].l}</div>`;
+    months.forEach(m=>{const hits=EV.filter(e=>visible(e)&&e.cat===k&&e.date.startsWith(m));
+      h+=`<div class="mcell ${hits.length?"has":""}" title="${hits.map(e=>e.title).join(" / ")||"无"}">
+        ${hits.slice(0,3).map(e=>`<div class="dot" style="background:${CAT[k].c}"></div><div class="mini">${e.title.slice(0,9)}</div>`).join("")}</div>`});
+    h+=`</div>`;
+  });
+  h+=`</div><div class="note">💡 同一列 = 同一时间窗口。纵向对齐的事件属于同一时期，在「事件流」中可查看跨轨道关联详情。</div>`;
+  $("matrix").innerHTML=h;
+}
+/* ③ 因果链 */
+function renderChain(){
+  $("chain").innerHTML=Object.keys(CHAIN).map(ch=>{
+    const a=EV.filter(e=>visible(e)&&e.chain===ch).sort((x,y)=>x.ts-y.ts);if(!a.length)return "";
+    return `<div class="chain-block"><div class="chain-head"><span class="cn" style="color:${CHAIN[ch].c}">${CHAIN[ch].l}</span>
+      <span class="cd">${a.length} 环节 · 点击节点跳转事件流看详情</span></div><div class="chain-flow">
+      ${a.map(e=>`<div class="cnode" style="--cc:${CHAIN[ch].c}" onclick="selectEvent('${e.id}');switchView('flow')">
+        <div class="cdt">${e.date}</div><div class="ctt">${e.title}</div>
+        ${e.result?`<div class="crs">${e.result.l} <b class="${e.result.v!==null?cc(e.result.v):""}">${e.result.v!==null?pct(e.result.v):"—"}</b></div>`:""}</div>`).join(`<div class="carrow">→</div>`)}
+      </div></div>`;
+  }).join("")||`<div class="d-empty">当前筛选下没有关联链事件</div>`;
+}
+/* ④ 10b5-1 减持门禁 */
+function renderGate(){
+  const ps=D.plans;
+  $("gate").innerHTML=`
+    <div class="plan-tabs">${ps.map((p,i)=>`<button class="${i===curPlan?"on":""}" onclick="curPlan=${i};renderGate()">${p.id} · ${p.who}</button>`).join("")}</div>
+    <div class="plan-meta">
+      <div class="pm"><div class="l">采纳日</div><div class="v">${ps[curPlan].adopt}</div></div>
+      <div class="pm"><div class="l">冷却期结束</div><div class="v">${ps[curPlan].cool}</div></div>
+      <div class="pm"><div class="l">执行窗口</div><div class="v">${ps[curPlan].end}</div></div>
+      <div class="pm"><div class="l">授权 / 已执行</div><div class="v">${(ps[curPlan].ex/1000).toFixed(0)}K / ${(ps[curPlan].sh/1000).toFixed(0)}K</div></div>
+    </div>
+    <div class="simbar"><label>模拟交易日</label><input type="date" id="simDate" value="2026-06-10">
+      <label>拟卖出价</label><input type="number" id="simPrice" value="${D.cfg.price}" step="0.5">
+      <label>90天已卖</label><input type="number" id="simSold" value="60000" step="1000">
+      <button class="btn" onclick="runGate()">检测卖出条件</button>
+      <span class="res" id="gateRes"></span></div>
+    <div class="gate-title">四道卖出限制条件（全部通过方可执行）</div>
+    <div class="gate-grid" id="gateGrid"></div>
+    <div class="trigger-box"><h5>触发卖出条件（预设）</h5><ul>${ps[curPlan].trig.map(t=>`<li>${t}</li>`).join("")}</ul></div>
+    <div class="disc-box"><b>定期报告披露位置：</b>${ps[curPlan].disc.join(" · ")}<br>
+      2022 年 SEC 新规要求在 10-Q / 10-K 中披露董事及高管 10b5-1 计划的采纳、修改与终止；Form 4 须勾选是否依计划执行。</div>
+    <div class="note">注：黑窗期（Blackout Window）为财报披露前后的敏感窗口；Rule 144 限制关联方每 90 天出售量；交易所休市日不可成交。以上为模拟规则，实际以公司计划文本与券商合规为准。</div>`;
+  runGate();
+}
+function runGate(){
+  const p=D.plans[curPlan],date=$("simDate").value,price=+$("simPrice").value,sold=+$("simSold").value;
+  const d=new Date(date),dow=d.getDay(),isWeekend=dow===0||dow===6;
+  const earn=new Date(D.cal.earn).getTime(),diff=Math.abs(d.getTime()-earn)/864e5;
+  const inBlackout=diff<=15;
+  const rule144Cap=p.sh*.01,over144=sold>rule144Cap;
+  const belowPrice=price<p.lim.price;
+  const gates=[
+    {n:"黑窗期限制",ok:!inBlackout,d:`财报披露前 15 天至披露后 2 个交易日禁止交易<br><b>${p.lim.blackout}</b>`,note:inBlackout?`距财报日 ${diff.toFixed(0)} 天 · 处于窗口内`:`距财报日 ${diff.toFixed(0)} 天 · 窗口外`},
+    {n:"Rule 144 数量限制",ok:!over144,d:`每 90 天 ≤ 流通股 1%（约 ${(rule144Cap/1000).toFixed(0)}K 股）<br><b>${p.lim.rule144}</b>`,note:over144?`拟卖 ${(sold/1000).toFixed(0)}K 已超限`:`90 天已卖 ${(sold/1000).toFixed(0)}K · 额度充足`},
+    {n:"交易所开市状态",ok:!isWeekend,d:`<b>${p.lim.market}</b>`,note:isWeekend?"周末休市 · 不可成交":"交易日 · 常规时段可成交"},
+    {n:"价格触发门槛",ok:!belowPrice,d:`限价单下限 <b>$${p.lim.price}</b> · 单日上限 <b>${(p.lim.daily/1000).toFixed(0)}K 股</b>`,note:belowPrice?`$${price} 低于门槛`:`$${price} 达到门槛`}
+  ];
+  $("gateGrid").innerHTML=gates.map(g=>`<div class="gate ${g.ok?"pass":"block"}">
+    <div class="gh"><span class="gn">${g.n}</span><span class="gs">${g.ok?"通过":"禁止"}</span></div>
+    <div class="gd">${g.d}</div><div class="gnote">${g.note}</div></div>`).join("");
+  const blocked=gates.filter(g=>!g.ok),r=$("gateRes");
+  if(blocked.length){r.className="res up";r.textContent=`✕ 不可卖出 · ${blocked.length} 项条件未满足`}
+  else{r.className="res down";r.textContent=`✓ 可卖出 · 最多 ${(Math.min(p.lim.daily,rule144Cap-sold)/1000).toFixed(0)}K 股`}
+}
+/* ⑤ 公司日历 */
+function renderCal(){
+  const c=D.cal,groups=[
+    {n:"财报日期",c:"#3b82f6",items:[["下次财报",c.earn,"季度业绩 + 指引"],["上次财报",D.qs[5].date,"已披露"]]},
+    {n:"分红 / 股东大会",c:"#84cc16",items:[["除息分红日",c.div,"每股 $0.24"],["股东大会日",c.agm,"年度股东大会"]]},
+    {n:"衍生品到期",c:"#f59e0b",items:[["期权到期日",c.opt,"月度期权结算"],["季度指数再平衡",c.opt,"被动资金调仓"]]},
+    {n:"公司行动",c:"#8b5cf6",items:D.cal.split?[["拆股日",c.split,"4:1 拆股"]]:[["拆股日","—","无拆股记录"]]}
+  ];
+  $("cal").innerHTML=`<div class="cal-grid">${groups.map(g=>`<div class="cal-card" style="--cc:${g.c}">
+    <h4>${g.n}</h4>${g.items.map(x=>`<div class="cal-item"><div><div class="cl">${x[0]}</div><div class="cd">${x[2]}</div></div>
+      <div><div class="cv">${x[1]}</div>${x[1]!=="—"&&new Date(x[1])>new Date("2026-12-06")?'<div class="soon">未来</div>':""}</div></div>`).join("")}</div>`).join("")}</div>
+    <div class="note">💡 日历事件与事件流联动：财报日触发财报/运营 KPI/MD&A/指引事件；期权到期日影响 IV；分红除息日影响股价。可在「事件流」中按「公司日历链」筛选查看。</div>`;
+}
+
+/* 详情 / 交互 */
+function selectEvent(id){
+  sel=id;const e=EV.find(x=>x.id===id);if(!e)return;const c=CAT[e.cat].c;
+  $("detail").innerHTML=`<span class="d-src" style="background:${c}25;color:${c}">${e.src}</span>
+    <div class="d-title">${e.title}</div><div class="d-date">${e.date}</div><div class="d-desc">${e.desc}</div>
+    ${e.metrics.length?`<div class="d-sec"><h5>关键数据</h5>${e.metrics.map(m=>`<div class="d-metric"><span>${m.l}</span><b>${m.v}</b></div>`).join("")}</div>`:""}
+    ${e.result?`<div class="d-sec"><h5>结果 / 市场反应</h5><div class="d-result">
+      <div class="rv ${e.result.v!==null?cc(e.result.v):""}">${e.result.v!==null?pct(e.result.v):"—"}</div><div class="rl">${e.result.l}</div>
+      ${e.result.extra.map(x=>`<div class="d-metric"><span>${x.l}</span><b>${x.v}</b></div>`).join("")}</div></div>`:""}
+    ${e.chain?`<div class="d-sec"><h5>关联链</h5><div style="font-size:10.5px;color:${CHAIN[e.chain].c}">${CHAIN[e.chain].l}</div></div>`:""}
+    ${e.rel.length?`<div class="d-sec"><h5>关联事件（${e.rel.length}）</h5><div class="d-rel">
+      ${e.rel.map(r=>{const x=EV.find(y=>y.id===r);return x?`<button onclick="focusEvent('${r}')">${x.date} · ${x.title}</button>`:""}).join("")}</div></div>`:""}`;
+  document.querySelectorAll(".ev").forEach(el=>{
+    const id2=el.getAttribute("onclick").match(/'([\w-]+)'/)[1];
+    el.classList.toggle("hl",id2===id||e.rel.includes(id2));el.classList.toggle("dimmed",id2!==id&&!e.rel.includes(id2));
+  });
+}
+function focusEvent(id){selectEvent(id);switchView("flow");setTimeout(()=>{
+  const el=document.querySelector(`.ev[onclick*="'${id}'"]`);if(el)el.scrollIntoView({behavior:"smooth",block:"center"})},80)}
+let curView="flow";
+function switchView(v){
+  curView=v;document.querySelectorAll(".viewbar button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  document.querySelectorAll(".view").forEach(el=>el.classList.toggle("on",el.id==="v-"+v));
+  const t={flow:"事件流 · 按时间串联全部关联事件（点击节点看结果与关联）",matrix:"多轨道对齐 · 同一列 = 同一时间窗口",
+    chain:"因果链 · 财报/减持/事件/预期/风险/日历 六条链",gate:"10b5-1 减持门禁 · 限制条件与触发卖出条件模拟",cal:"公司日历 · 财报日/分红日/股东大会/期权到期/拆股日"};
+  $("viewTitle").textContent=t[v];if(v==="gate")renderGate();
+}
+function renderAll(){renderFilters();renderFlow();renderMatrix();renderChain();renderCal();
+  if(sel&&!EV.find(e=>e.id===sel)){$("detail").innerHTML='<div class="d-empty">点击任意事件节点<br>查看完整结果与关联链 ↗</div>';sel=null}}
+function load(sym){
+  sym=(sym||$("symbolInput").value||"AAPL").trim().toUpperCase();$("symbolInput").value=sym;
+  D=genData(sym);sel=null;curPlan=0;activeCat=new Set(Object.keys(CAT));activeChain=new Set(Object.keys(CHAIN));
+  buildEvents();renderHeader();renderAll();
+}
+$("loadBtn").onclick=()=>load();
+$("symbolInput").onkeydown=e=>{if(e.key==="Enter")load()};
+load("AAPL");
+</script>
+</body>
+</html>

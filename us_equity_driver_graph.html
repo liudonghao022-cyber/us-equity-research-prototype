@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>股价驱动图 · Rule 144 减持额度推算</title>
+<script src="./echarts.min.js"></script>
+<style>
+:root{
+  --bg:#080c14;--panel:#101827;--panel2:#151f31;--border:#22304a;
+  --text:#e2e8f0;--muted:#8b9bb4;--dim:#5b6b85;
+  --blue:#3b82f6;--purple:#8b5cf6;--up:#ef4444;--down:#10b981;--warn:#f59e0b;--cyan:#06b6d4;--pink:#f472b6;--orange:#f97316;--gold:#eab308;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.app{min-height:100vh;display:flex;flex-direction:column}
+.topbar{background:linear-gradient(90deg,#0d1420,#111a2b);border-bottom:1px solid var(--border);padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:60}
+.brand{font-weight:800;font-size:15px;color:#fff;white-space:nowrap}.brand span{color:var(--blue)}
+.brand small{display:block;font-size:9px;color:var(--dim);letter-spacing:1px}
+.sym input{background:#0a1120;border:1px solid var(--border);color:#fff;padding:6px 9px;border-radius:5px;width:110px;font-size:13px;font-weight:700;text-transform:uppercase;outline:none}
+.btn{background:var(--blue);color:#fff;border:none;padding:6px 12px;border-radius:5px;cursor:pointer;font-weight:600;font-size:11px}
+.quick{display:flex;gap:3px;flex-wrap:wrap}
+.quick button{background:#16223a;border:1px solid var(--border);color:var(--muted);border-radius:4px;padding:3px 7px;cursor:pointer;font-size:10px}
+.quick button.on,.quick button:hover{border-color:var(--blue);color:#fff}
+.co{display:flex;align-items:center;gap:7px}.co .n{font-weight:700;font-size:14px;color:#fff}
+.tag{padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700}
+.tag-us{background:rgba(59,130,246,.18);color:#60a5fa;border:1px solid rgba(59,130,246,.4)}
+.tag-20f{background:rgba(6,182,212,.18);color:#22d3ee;border:1px solid rgba(6,182,212,.4)}
+.tag-40f{background:rgba(139,92,246,.18);color:#a78bfa;border:1px solid rgba(139,92,246,.4)}
+.q{margin-left:auto;display:flex;gap:14px}.q div{font-size:9.5px;color:var(--muted)}.q b{display:block;font-size:13px;color:#fff}
+.up{color:var(--up)!important}.down{color:var(--down)!important}
+
+.concept{background:linear-gradient(90deg,#0f1a2e,#131f36);border-bottom:1px solid var(--border);padding:9px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.concept .lead{font-size:11px;color:#cbd5e1}.concept .lead b{color:#fff}
+.rbadge{font-size:10px;font-weight:700;padding:3px 9px;border-radius:10px}
+.rbadge.time{background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.35)}
+.rbadge.cmp{background:rgba(249,115,22,.15);color:#fb923c;border:1px solid rgba(249,115,22,.35)}
+.rbadge.base{background:rgba(6,182,212,.15);color:#22d3ee;border:1px solid rgba(6,182,212,.35)}
+.rbadge .dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;background:currentColor}
+.concept .note{font-size:10px;color:var(--dim)}
+.legend-s{display:flex;gap:10px;align-items:center;font-size:10px;color:var(--muted)}
+.legend-s i{display:inline-block;width:16px;height:0;border-top:2px solid var(--blue);margin-right:4px;vertical-align:middle}
+.legend-s i.dash{border-top-style:dashed;border-color:var(--pink)}
+
+.main{display:grid;grid-template-columns:1fr 360px;gap:12px;padding:14px 18px 0;align-items:start}
+@media(max-width:1100px){.main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:9px;overflow:hidden}
+.phead{padding:10px 14px;border-bottom:1px solid var(--border);background:var(--panel2);display:flex;align-items:center;gap:9px}
+.phead h2{font-size:12px;color:#fff;font-weight:800}
+.phead .sub{font-size:9.5px;color:var(--dim)}
+.phead .right{margin-left:auto;font-size:9.5px;color:var(--muted)}
+#graph{height:520px;width:100%}
+.detail{padding:14px;min-height:520px}
+.detail .dh{font-size:14px;font-weight:800;color:#fff;display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.detail .drel{font-size:10px;margin-bottom:12px}
+.detail .dsec{margin-bottom:14px}
+.detail .dsec h4{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px;margin-bottom:7px;border-bottom:1px solid var(--border);padding-bottom:4px}
+.detail .desc{font-size:11px;color:var(--muted);line-height:1.7}
+.kv{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--border);font-size:11px}
+.kv .k{color:var(--muted)}.kv .v{font-family:ui-monospace,monospace;font-weight:700}
+.chain{display:flex;flex-direction:column;gap:5px}
+.chain .ci{background:#0d1626;border:1px solid var(--border);border-left:3px solid var(--c);border-radius:4px;padding:6px 9px;font-size:10.5px;color:#cbd5e1}
+.chain .ci b{color:#fff}.chain .ci span{float:right;font-family:ui-monospace,monospace;font-weight:700}
+.impactbox{background:linear-gradient(100deg,#0f1a2e,#131f36);border:1px solid var(--border);border-left:4px solid var(--ic);border-radius:6px;padding:10px 12px;display:flex;align-items:center;gap:10px}
+.impactbox .l{flex:1}.impactbox .l .t{font-size:9.5px;color:var(--dim)}
+.impactbox .l .d{font-size:10px;color:var(--muted);margin-top:2px}
+.impactbox .v{font-size:23px;font-weight:800;font-family:ui-monospace,monospace}
+
+/* Rule 144 */
+.rule{margin:14px 18px 0;background:var(--panel);border:1px solid var(--border);border-radius:9px;overflow:hidden}
+.rule-head{padding:12px 16px;background:linear-gradient(90deg,#141d30,#1a253c);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rule-head h2{font-size:13px;color:#fff;font-weight:800}
+.rule-head .law{font-size:9.5px;color:var(--muted);background:#0d1626;border:1px solid var(--border);border-radius:4px;padding:3px 8px}
+.holders{display:flex;gap:5px;margin-left:auto;flex-wrap:wrap}
+.holders button{background:#16223a;border:1px solid var(--border);color:var(--muted);border-radius:5px;padding:5px 10px;cursor:pointer;font-size:10px}
+.holders button.on{border-color:var(--purple);color:#fff;background:rgba(139,92,246,.15)}
+.rule-body{display:grid;grid-template-columns:300px 1fr 320px;gap:0}
+@media(max-width:1100px){.rule-body{grid-template-columns:1fr}}
+.rcol{padding:14px 16px;border-right:1px solid var(--border)}
+.rcol:last-child{border-right:none}
+.rcol h3{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px}
+.fld{margin-bottom:11px}
+.fld label{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-bottom:4px}
+.fld label b{color:#fff;font-family:ui-monospace,monospace}
+.fld input[type=range]{width:100%;height:4px;accent-color:var(--purple);cursor:pointer}
+.fld .hint{font-size:9px;color:var(--dim);margin-top:2px}
+.seg{display:flex;border:1px solid var(--border);border-radius:5px;overflow:hidden;margin-bottom:10px}
+.seg button{flex:1;background:#0d1626;border:none;color:var(--muted);padding:6px 4px;cursor:pointer;font-size:10px}
+.seg button.on{background:rgba(139,92,246,.25);color:#fff}
+.capbars{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.capbar{background:#0d1626;border:1px solid var(--border);border-radius:5px;padding:8px 10px}
+.capbar .l{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:5px}
+.capbar .l b{font-family:ui-monospace,monospace;color:#fff}
+.capbar .track{height:8px;background:#0a1120;border-radius:3px;overflow:hidden}
+.capbar .track i{display:block;height:100%;border-radius:3px}
+.capbar.win{border-color:rgba(139,92,246,.5)}
+#gauge{height:200px;width:100%}
+.checks{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.chk{display:flex;align-items:flex-start;gap:8px;background:#0d1626;border:1px solid var(--border);border-radius:5px;padding:7px 9px;font-size:10.5px}
+.chk .ic{width:15px;height:15px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;margin-top:1px}
+.chk.ok .ic{background:rgba(16,185,129,.2);color:#34d399}
+.chk.no .ic{background:rgba(239,68,68,.2);color:#f87171}
+.chk.warn .ic{background:rgba(245,158,11,.2);color:#fbbf24}
+.chk .tx b{color:#fff;display:block}
+.chk .tx span{color:var(--muted);font-size:9.5px}
+.verdict{margin-top:12px;background:linear-gradient(110deg,#1a1030,#241645);border:1px solid rgba(139,92,246,.4);border-radius:8px;padding:12px 14px;text-align:center}
+.verdict .l{font-size:10px;color:#c4b5fd}
+.verdict .n{font-size:30px;font-weight:800;color:#fff;font-family:ui-monospace,monospace;line-height:1.2}
+.verdict .n small{font-size:14px;color:#c4b5fd}
+.verdict .usd{font-size:12px;color:#a78bfa;font-family:ui-monospace,monospace;margin-top:2px}
+.verdict .cap{font-size:9.5px;color:var(--dim);margin-top:7px;line-height:1.6}
+.recov{margin:14px 18px 18px;background:var(--panel);border:1px solid var(--border);border-radius:9px;overflow:hidden}
+.recov .rh{padding:10px 14px;border-bottom:1px solid var(--border);background:var(--panel2);display:flex;align-items:center;gap:9px}
+.recov .rh h2{font-size:12px;color:#fff}
+.recov .rh .sub{font-size:9.5px;color:var(--dim)}
+#recovery{height:230px;width:100%}
+.salestbl{width:100%;border-collapse:collapse;font-size:10px}
+.salestbl th{background:#0d1626;color:var(--dim);font-weight:600;text-align:left;padding:6px 9px;border-bottom:1px solid var(--border)}
+.salestbl td{padding:6px 9px;border-bottom:1px solid rgba(34,48,74,.5);color:#cbd5e1;font-family:ui-monospace,monospace}
+.salestbl td.out{color:var(--dim);text-decoration:line-through}
+.footer{padding:10px 18px;color:var(--dim);font-size:9.5px;text-align:center;border-top:1px solid var(--border);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">DRIVER<span>GRAPH</span><small>CAUSAL LINKS + RULE 144 CAPACITY</small></div>
+    <div class="sym"><input id="symbolInput" value="AAPL" maxlength="8"><button class="btn" id="loadBtn" style="margin-left:4px">加载</button></div>
+    <div class="quick" id="quick"></div>
+    <div class="co"><span class="n" id="cname">—</span><span class="tag" id="tag">—</span></div>
+    <div class="q"><div>最新价<b id="price">—</b></div><div>市值<b id="cap">—</b></div><div>流通股<b id="shares">—</b></div></div>
+  </header>
+
+  <div class="concept">
+    <span class="lead"><b>组织逻辑</b>　模块因关系而聚，箭头是传导，终点是股价：</span>
+    <span class="rbadge time"><i class="dot"></i>时间前后</span>
+    <span class="rbadge cmp"><i class="dot"></i>实际 vs 预期</span>
+    <span class="rbadge base"><i class="dot"></i>横向对比 / 基准</span>
+    <span class="legend-s"><i></i>已兑现　<i class="dash"></i>待兑现</span>
+    <span class="note">点节点看明细 · 实线=已反映在价格 · 虚线=尚未兑现</span>
+  </div>
+
+  <div class="main">
+    <div class="panel">
+      <div class="phead"><h2>股价驱动图</h2><span class="sub">节点=驱动模块 · 箭头=因果传导 · 中心=股价</span><span class="right" id="graphMeta"></span></div>
+      <div id="graph"></div>
+    </div>
+    <div class="panel detail" id="detail"></div>
+  </div>
+
+  <div class="rule">
+    <div class="rule-head">
+      <h2>Rule 144 减持额度推算</h2>
+      <span class="law">90 天上限 = max(流通股 × 1%, 前 4 周均周量 × 4)</span>
+      <div class="holders" id="holders"></div>
+    </div>
+    <div class="rule-body">
+      <div class="rcol">
+        <h3>股东与交易参数</h3>
+        <div class="seg" id="affSeg"><button data-v="1" class="on">关联方 affiliate</button><button data-v="0">非关联方</button></div>
+        <div class="fld"><label>持仓股数 <b id="lHold"></b></label><input type="range" id="fHold" min="0.5" max="60" step="0.5"><div class="hint">该股东当前持股（百万股）</div></div>
+        <div class="fld"><label>持有天数 <b id="lDays"></b></label><input type="range" id="fDays" min="0" max="500" step="5"><div class="hint">restricted 证券：报告公司满 6 个月 / 非报告公司满 12 个月</div></div>
+        <div class="fld"><label>过去 90 天已卖 <b id="lSold"></b></label><input type="range" id="fSold" min="0" max="100" step="1"><div class="hint">滚动窗口内已卖出股数（百万股）</div></div>
+        <div class="fld"><label>10b5-1 计划剩余授权 <b id="lPlan"></b></label><input type="range" id="fPlan" min="0" max="60" step="0.5"><div class="hint">计划内仍可执行的上限</div></div>
+        <div class="seg" id="winSeg"><button data-v="1" class="on">非黑窗期</button><button data-v="0">财报前 15 天黑窗</button></div>
+        <div class="fld"><label>当前价 <b id="lPrice"></b></label><input type="range" id="fPrice" min="0.5" max="400" step="0.5"><div class="hint">下限价：可在此价以上执行</div></div>
+        <div class="fld"><label>限价下限 <b id="lLimit"></b></label><input type="range" id="fLimit" min="0.5" max="400" step="0.5"><div class="hint">10b5-1 计划设定的最低卖出价</div></div>
+      </div>
+      <div class="rcol">
+        <h3>额度构成（百万股）</h3>
+        <div class="capbars">
+          <div class="capbar"><div class="l"><span>① 流通股 × 1%</span><b id="cap1">—</b></div><div class="track"><i id="bar1" style="background:var(--blue);width:0"></i></div></div>
+          <div class="capbar"><div class="l"><span>② 前 4 周均周量 × 4</span><b id="cap2">—</b></div><div class="track"><i id="bar2" style="background:var(--cyan);width:0"></i></div></div>
+          <div class="capbar win"><div class="l"><span>取大者 = Rule 144 天花板</span><b id="capMax">—</b></div><div class="track"><i id="barMax" style="background:var(--purple);width:0"></i></div></div>
+          <div class="capbar"><div class="l"><span>减去 90 天已卖 → 剩余额度</span><b id="capRemain">—</b></div><div class="track"><i id="barRemain" style="background:var(--gold);width:0"></i></div></div>
+        </div>
+        <div id="gauge"></div>
+      </div>
+      <div class="rcol">
+        <h3>限制条件逐条核验</h3>
+        <div class="checks" id="checks"></div>
+        <div class="verdict">
+          <div class="l">综合所有限制后 · 当前还能卖</div>
+          <div class="n" id="verdictN">—<small> 百万股</small></div>
+          <div class="usd" id="verdictUsd">—</div>
+          <div class="cap" id="verdictCap">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="recov">
+    <div class="rh"><h2>额度恢复时间轴</h2><span class="sub">90 天滚动窗口：历史卖出逐笔滚出 → 可卖额度恢复</span></div>
+    <div id="recovery"></div>
+    <div style="padding:0 16px 14px;overflow-x:auto"><table class="salestbl" id="salesTbl"></table></div>
+  </div>
+
+  <div class="footer">数据为模拟生成，用于产品原型验证，不构成投资建议 · Rule 144 规则按 17 CFR §230.144 简化实现</div>
+</div>
+
+<script src="./echarts.min.js"></script>
+<script>
+/* ============ 基础数据 ============ */
+const CFG={
+  AAPL:{name:"Apple Inc.",type:"US",cap:"3.3T",price:221.5,shares:15200,awv:168,blackout:["2026-10-29"],reporting:true},
+  NVDA:{name:"NVIDIA Corp.",type:"US",cap:"4.1T",price:132.8,shares:24600,awv:292,blackout:["2026-11-19"],reporting:true},
+  MSFT:{name:"Microsoft Corp.",type:"US",cap:"3.1T",price:418.3,shares:7440,awv:78,blackout:["2026-10-28"],reporting:true},
+  TSLA:{name:"Tesla Inc.",type:"US",cap:"1.15T",price:352.6,shares:3210,awv:96,blackout:["2026-10-21"],reporting:true},
+  BABA:{name:"Alibaba Group",type:"20F",cap:"268B",price:112.4,shares:2380,awv:38,blackout:["2026-11-20"],reporting:true},
+  SHOP:{name:"Shopify Inc.",type:"40F",cap:"148B",price:114.6,shares:1290,awv:22,blackout:["2026-11-05"],reporting:true},
+  TSM:{name:"TSMC",type:"20F",cap:"1.02T",price:196.3,shares:5190,awv:41,blackout:["2026-10-15"],reporting:true},
+  PDD:{name:"PDD Holdings",type:"20F",cap:"152B",price:108.7,shares:1390,awv:19,blackout:["2026-11-25"],reporting:true},
+  NIO:{name:"NIO Inc.",type:"20F",cap:"12.4B",price:5.24,shares:2010,awv:64,blackout:["2026-11-10"],reporting:true},
+  RIVN:{name:"Rivian Auto.",type:"US",cap:"14.2B",price:14.8,shares:960,awv:35,blackout:["2026-11-03"],reporting:true},
+  JD:{name:"JD.com Inc.",type:"20F",cap:"62B",price:38.6,shares:1600,awv:24,blackout:["2026-11-13"],reporting:true}
+};
+const SYMS=Object.keys(CFG);
+const TM={US:{l:"美国本土发行人",c:"tag-us"},"20F":{l:"FPI 外国发行人 (20-F)",c:"tag-20f"},"40F":{l:"加拿大 MJDS (40-F)",c:"tag-40f"}};
+const REL={time:{c:"#3b82f6",l:"时间前后"},cmp:{c:"#f97316",l:"实际 vs 预期"},base:{c:"#06b6d4",l:"横向对比"}};
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const r2=(x,n=2)=>Number(x.toFixed(n)),pct=x=>(x>0?"+":"")+x.toFixed(2)+"%",cc=x=>x>0?"up":x<0?"down":"";
+const fmtM=x=>x>=1000?(x/1000).toFixed(2)+"B":x.toFixed(1)+"M";
+const TODAY=new Date("2026-12-06T00:00:00Z");
+const day=86400000;
+let D=null,G={nodes:[],edges:[]},HOLD=[],P={hi:0};
+
+/* ============ 驱动图数据 ============ */
+function buildGraph(){
+  const c=D.cfg,rnd=rng(hash(D.sym+"DRV"));
+  const eps=+(0.9+rnd()*.8).toFixed(2),epsC=+(eps*(.92+rnd()*.1)).toFixed(2);
+  const rev=+(18+rnd()*14).toFixed(1),revC=+(rev*(.95+rnd()*.08)).toFixed(1);
+  const es=r2((eps-epsC)/epsC*100,2),rs=r2((rev-revC)/revC*100,2);
+  const wr=r2((es+rs)/2*.6+(rnd()-.5)*3,2);
+  const gOld=r2(eps*3.6,2),gNew=r2(eps*3.6*(rnd()>.45?1.11:.9),2);
+  const kpiSur=r2((rnd()-.42)*18,2);
+  const tpChg=r2((rnd()-.35)*16,2);
+  const ivChg=r2((rnd()-.4)*10,2);
+  const evRet=r2((rnd()-.4)*8,2);
+  const planRet=r2((rnd()-.55)*6,2);
+  const insRet=r2((rnd()-.5)*8,2);
+  const lockRet=r2((rnd()-.7)*7,2);
+  const riskRet=c.price<1?-6.2:r2((rnd()-.85)*5,2);
+
+  const N=(id,name,x,y,rel,impact,status,detail,chain)=>({id,name,x,y,rel,impact,status,detail,chain});
+  G.nodes=[
+    N("earn","财报发布",150,70,"cmp",wr,"done",
+      {desc:`EPS 实际 ${eps} vs 一致预期 ${epsC}（惊喜 ${pct(es)}）；营收实际 ${rev}B vs 预期 ${revC}B（惊喜 ${pct(rs)}）。财报数据是"实际"，预期来自分析师，两者之差就是驱动。`,
+       kv:[["EPS 实际 / 预期",eps+" / "+epsC],["营收实际 / 预期",rev+"B / "+revC+"B"],["披露文件",TM[c.type].l==="美国本土发行人"?"10-Q":"6-K"],["会计准则",c.type==="US"?"US GAAP":"IFRS / US GAAP 调节"]],
+       chain:[{d:"盘前",t:"业绩稿披露",v:pct(wr)}]}),
+    N("kpi","运营 KPI",370,70,"cmp",r2(kpiSur*.6,2),"done",
+      {desc:`业务口径指标（用户 / 交付 / ARR）实际 vs 市场预期。口径由公司自定义，必须打 metric_definition 标签。成长股里运营惊喜常比 EPS 惊喜更驱动股价。`,
+       kv:[["运营惊喜率",pct(kpiSur)],["口径标签","metric_definition 必填"],["来源","业绩新闻稿附件"],["盘前股价反应",pct(r2(kpiSur*.6,2))]],
+       chain:[{d:"业绩稿",t:"运营数据披露",v:pct(kpiSur)}]}),
+    N("guide","盈利指引",590,70,"cmp",r2((gNew-gOld)/gOld*100*.5,2),"done",
+      {desc:`新指引 ${gNew} vs 旧指引 ${gOld}，方向${gNew>gOld?"上调":"下调"}。指引是公司对未来的"预期"，市场拿它和自身预期比，差值驱动当日价格。`,
+       kv:[["旧指引 EPS",gOld],["新指引 EPS",gNew],["调整幅度",pct(r2((gNew-gOld)/gOld*100,2))],["公告日反应",pct(r2((gNew-gOld)/gOld*100*.5,2))]],
+       chain:[{d:"公告日",t:"指引更新",v:pct(r2((gNew-gOld)/gOld*100,1))}]}),
+    N("event","8-K / 6-K 事件",810,70,"time",evRet,"done",
+      {desc:`重大事件（回购 / 并购 / 高管变动 / 诉讼），事件本身携带新信息；观察当日跳空、成交量与隐含波动率脉冲。`,
+       kv:[["事件类型","股票回购授权"],["当日股价",pct(evRet)],["IV 变化",pct(ivChg)],["披露文件",TM[c.type].l==="美国本土发行人"?"8-K":"6-K"]],
+       chain:[{d:"T+0",t:"事件披露",v:pct(evRet)}]}),
+    N("analyst","分析师修正",230,225,"cmp",r2(tpChg*.3,2),"done",
+      {desc:`财报落地后 1–30 天，机构上调 / 下调目标价、EPS 预测、评级。这是"财报实际"传导到"预期更新"的下一环，形成闭环。`,
+       kv:[["目标价修正",pct(tpChg)],["FY EPS 预期","上调"],["评级","持有 → 买入"],["覆盖机构","28 家"]],
+       chain:[{d:"10-29",t:"财报落地",v:""},{d:"11-02",t:"机构修正",v:pct(tpChg)},{d:"T+10",t:"估值重估",v:pct(r2(tpChg*.3,2))}]}),
+    N("valuation","估值重估",460,225,"base",r2(tpChg*.18,2),"pending",
+      {desc:`Forward PE = 股价 / 未来预期 EPS。预期被修正后，估值中枢迁移——这是"实际 vs 预期"和"横向对比"的交汇点。`,
+       kv:[["PE (TTM)","28.4"],["Forward PE","26.1"],["行业分位","62%"],["驱动","预期 EPS 上调"]],
+       chain:[{d:"修正后",t:"估值中枢迁移",v:pct(r2(tpChg*.18,2))}]}),
+    N("lockup","锁定期解禁",690,225,"time",lockRet,"pending",
+      {desc:`IPO 180 天锁定期届满，前期股东获得卖出资格。这是"时间前后"关系：解禁日已知，供给冲击待兑现。`,
+       kv:[["解禁股数","380M"],["占总股本","4.1%"],["窗口收益",pct(lockRet)],["成交量","2.3×"]],
+       chain:[{d:"IPO",t:"上市",v:""},{d:"+180天",t:"锁定期届满",v:pct(lockRet)}]}),
+    N("insider","内部人卖出",880,225,"time",insRet,"pending",
+      {desc:`Form 4 披露的卖出。要区分计划内（10b5-1，信号弱）与自主交易（信号强）；Rule 144 数量上限决定还能卖多少。`,
+       kv:[["交易性质","计划内 / 自主"],["后 20 日收益",pct(insRet)],["Rule 144","90 天窗口约束"],["披露文件","Form 4"]],
+       chain:[{d:"Form 4",t:"卖出披露",v:pct(insRet)}]}),
+    N("plan","10b5-1 计划",180,375,"time",planRet,"pending",
+      {desc:`采纳 → 冷却期 → 执行窗口。2022 新规要求高管 90 天或 2 个财报日取短的冷却期；计划内卖出受 Rule 144 独立约束。`,
+       kv:[["冷却期","90 天 / 2 个财报日"],["计划内收益",pct(planRet)],["授权剩余","见下方推算器"],["重复披露","10-Q / 10-K 注"]],
+       chain:[{d:"08-12",t:"计划采纳",v:""},{d:"11-10",t:"冷却期结束",v:""},{d:"Form4",t:"执行卖出",v:pct(planRet)}]}),
+    N("risk","退市风险",700,375,"base",riskRet,"pending",
+      {desc:`现状 vs 上市标准：持续亏损 / 净资产为负 / 股价低于 $1 连续 30 天。这是"现状 vs 基准"的横向对比关系。`,
+       kv:[["净资产",c.price<1?"负":"正"],["股价标准",c.price<1?"低于 $1":"达标"],["风险收益",pct(riskRet)],["状态","待兑现"]],
+       chain:[{d:"披露日",t:"风险警示",v:pct(riskRet)}]}),
+    N("price","股价",500,515,"base",0,"done",
+      {desc:`所有驱动模块的落脚点。注意：各模块的影响幅度不能简单相加——它们常是同一信息的多次传播，且窗口不同。`,
+       kv:[["最新价","$"+c.price],["市值",c.cap],["驱动模块","10 个"],["可加性","✗ 不可直接相加"]],
+       chain:[{d:"当前",t:"价格反映",v:"—"}]})
+  ];
+  const E=(s,t,rel,l,dash)=>({s,t,rel,l,dash:!!dash});
+  G.edges=[
+    E("earn","analyst","cmp","财报→修正",false),E("earn","valuation","time","落地→重估",false),
+    E("kpi","earn","base","运营⊂财报",false),E("kpi","valuation","cmp","KPI惊喜",false),
+    E("guide","analyst","cmp","指引→修正",false),E("guide","valuation","time","指引→估值",false),
+    E("event","valuation","time","事件→重估",false),E("event","insider","time","事件→交易",false),
+    E("analyst","valuation","cmp","预期更新",false),E("valuation","price","cmp","估值迁移",false),
+    E("analyst","price","time","修正后10日",false),
+    E("lockup","insider","time","解禁→供给",true),E("plan","insider","time","计划→执行",true),
+    E("insider","price","time","卖出后20日",true),E("risk","price","base","风险折价",true),
+    E("earn","price","cmp","窗口收益",false)
+  ];
+}
+
+/* ============ Rule 144 规则引擎 ============ */
+function buildHolders(){
+  const c=D.cfg,rnd=rng(hash(D.sym+"H"));
+  const mk=(name,aff,hold,plan,sales)=>({name,aff,hold,plan,sales});
+  HOLD=[
+    mk("CEO · 关联方",1,r2(2+rnd()*8,1),r2(1+rnd()*5,1),[
+      {d:"2026-10-18",s:r2(.4+rnd()*1.2,2)},{d:"2026-11-22",s:r2(.3+rnd()*1.0,2)},{d:"2026-12-01",s:r2(.2+rnd()*.8,2)}
+    ]),
+    mk("10% 大股东 · 关联方",1,r2(8+rnd()*22,1),r2(4+rnd()*12,1),[
+      {d:"2026-09-25",s:r2(1+rnd()*4,2)},{d:"2026-11-05",s:r2(1+rnd()*3,2)}
+    ]),
+    mk("机构股东 · 非关联方",0,r2(15+rnd()*35,1),0,[
+      {d:"2026-10-30",s:r2(2+rnd()*6,2)}
+    ])
+  ];
+}
+function readParams(){
+  const h=HOLD[P.hi];
+  P={...P,aff:h.aff?1:0,hold:h.hold,plan:h.plan,
+    days:+$("fDays").value,sold:+$("fSold").value,price:+$("fPrice").value,limit:+$("fLimit").value,
+    blackout:$("winSeg").querySelector(".on").dataset.v==="0"};
+}
+function computeCapacity(){
+  const c=D.cfg;
+  const cap1=c.shares*.01,cap2=c.awv*4;
+  const cap=P.aff?Math.max(cap1,cap2):Infinity;
+  const capRemain=P.aff?Math.max(0,cap-P.sold):Infinity;
+  const holdDaysOK=P.days>=(P.reporting?180:365);
+  const infoOK=true;
+  const brokerOK=true;
+  const form144=+(P.sold+P.plan)>0; // >5000股或>$5万需提前申报 Form 144（本模拟量级均已超过）
+  const blackoutOK=!P.blackout;
+  const priceOK=P.price>=P.limit;
+  const planOK=P.plan>0;
+  let eff=Math.min(capRemain,P.plan,P.hold);
+  if(!holdDaysOK||!infoOK||!brokerOK||!blackoutOK||!priceOK||!planOK)eff=0;
+  const checks=[
+    {ok:holdDaysOK,ic:holdDaysOK?"✓":"✗",t:"持有期满足",s:P.days+" 天 / 要求 "+(P.reporting?"180 天（报告公司 6 个月）":"365 天（非报告公司 12 个月）")},
+    {ok:infoOK,ic:"✓",t:"当前公众信息",s:"发行人已及时提交 10-K / 10-Q，满足 Rule 144(c)"},
+    {ok:brokerOK,ic:"✓",t:"交易方式",s:"通过券商执行（broker's transaction），非私下协商"},
+    {ok:form144===false?"ok":"warn",ic:form144?"!":"✓",t:"Form 144 申报",s:form144?"90 天卖出量已超 5,000 股 / $50,000：须提前提交 Form 144":"未达申报门槛"},
+    {ok:blackoutOK,ic:blackoutOK?"✓":"✗",t:"黑窗期",s:blackoutOK?"当前非财报前 15 天 / 后 2 日窗口":"处于黑窗期，10b5-1 亦不得执行"},
+    {ok:priceOK,ic:priceOK?"✓":"✗",t:"价格门槛",s:"当前 $"+P.price.toFixed(2)+" / 计划下限 $"+P.limit.toFixed(2)},
+    {ok:planOK,ic:planOK?"✓":"✗",t:"计划授权",s:"10b5-1 计划剩余授权 "+P.plan.toFixed(1)+"M 股"}
+  ];
+  return {cap1,cap2,cap,capRemain,checks,eff,effUSD:eff*1e6*P.price,form144};
+}
+
+/* ============ 渲染 ============ */
+function $(id){return document.getElementById(id)}
+let gChart=null,gGauge=null,gRec=null;
+function initCharts(){
+  gChart=echarts.init($("graph"),null,{renderer:"canvas"});
+  gGauge=echarts.init($("gauge"),null,{renderer:"canvas"});
+  gRec=echarts.init($("recovery"),null,{renderer:"canvas"});
+}
+function renderGraph(){
+  const nodes=G.nodes.map(n=>({
+    id:n.id,name:n.name,x:n.x,y:n.y,value:n.impact,rel:n.rel,status:n.status,detail:n.detail,
+    symbolSize:n.id==="price"?76:n.id==="insider"?54:46,
+    itemStyle:{
+      color:n.id==="price"?"#eab308":n.status==="done"?REL[n.rel].c:"#101827",
+      borderColor:n.id==="price"?"#fff":n.status==="done"?REL[n.rel].c:REL[n.rel].c,
+      borderWidth:n.status==="pending"?2:1,
+      borderType:n.status==="pending"?"dashed":"solid",
+      shadowBlur:12,shadowColor:n.id==="price"?"rgba(234,179,8,.45)":"rgba(0,0,0,.5)"
+    },
+    label:{show:true,position:"inside",formatter:n.id==="price"?"股价":n.name,
+      color:n.id==="price"?"#1a1200":(n.status==="done"?"#fff":"#cbd5e1"),fontSize:n.id==="price"?13:11,fontWeight:n.id==="price"?800:600},
+    tooltip:{formatter:()=>`<b>${n.name}</b><br/>关系：${REL[n.rel].l}<br/>股价影响：${n.id==="price"?"—":pct(n.impact)}<br/>状态：${n.status==="done"?"已兑现":"待兑现"}`}
+  }));
+  const edges=G.edges.map(e=>({
+    source:e.s,target:e.t,
+    lineStyle:{color:REL[e.rel].c,width:e.dash?1.2:1.8,opacity:.7,type:e.dash?"dashed":"solid",curveness:.08},
+    label:{show:true,formatter:e.l,fontSize:9,color:REL[e.rel].c,backgroundColor:"rgba(8,12,20,.85)",padding:[2,4],borderRadius:3},
+    symbol:["none","arrow"],symbolSize:7
+  }));
+  gChart.setOption({
+    backgroundColor:"transparent",
+    tooltip:{trigger:"item",backgroundColor:"#0d1626",borderColor:"#22304a",textStyle:{color:"#e2e8f0",fontSize:11}},
+    series:[{type:"graph",layout:"none",data:nodes,links:edges,roam:true,edgeSymbol:["none","arrow"],edgeSymbolSize:7,
+      emphasis:{focus:"adjacency",lineStyle:{width:3,opacity:1},label:{fontSize:12,fontWeight:800}},
+      label:{show:true}}]
+  },true);
+  gChart.off("click");
+  gChart.on("click",p=>{if(p.dataType==="node")renderDetail(p.data)});
+  $("graphMeta").textContent=G.nodes.length+" 节点 · "+G.edges.length+" 条因果边";
+  renderDetail(nodes.find(n=>n.id==="price"));
+}
+function renderDetail(n){
+  if(!n||!n.detail)return;
+  const d=n.detail;
+  $("detail").innerHTML=`
+    <div class="dh">${n.name}<span class="rbadge ${n.rel==="time"?"time":n.rel==="cmp"?"cmp":"base"}">${REL[n.rel].l}</span></div>
+    <div class="drel" style="color:${n.status==="done"?"#34d399":"#fbbf24"}">${n.status==="done"?"● 已兑现 · 已反映在价格中":"○ 待兑现 · 尚未完全反映"}</div>
+    <div class="dsec"><h4>驱动逻辑</h4><div class="desc">${d.desc}</div></div>
+    <div class="dsec"><h4>关键数据</h4>${d.kv.map(([k,v])=>`<div class="kv"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")}</div>
+    <div class="dsec"><h4>时间链条</h4><div class="chain">${d.chain.map(x=>`<div class="ci" style="--c:${REL[n.rel].c}"><b>${x.d}</b> ${x.t}<span>${x.v}</span></div>`).join("")}</div></div>
+    <div class="dsec" style="margin-bottom:0"><h4>股价影响</h4>
+      <div class="impactbox" style="--ic:${n.impact>0?"var(--up)":n.impact<0?"var(--down)":"var(--gold)"}">
+        <div class="l"><div class="t">事件窗口收益</div><div class="d">${n.id==="price"?"所有模块汇聚点，不可直接相加":n.status==="done"?"已兑现":"待兑现 · 预期影响"}</div></div>
+        <div class="v ${cc(n.impact)}">${n.id==="price"?"—":pct(n.impact)}</div>
+      </div>
+    </div>`;
+}
+function renderHolders(){
+  $("holders").innerHTML=HOLD.map((h,i)=>`<button data-i="${i}" class="${i===P.hi?"on":""}">${h.name}</button>`).join("");
+  $("holders").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    P.hi=+b.dataset.i;const h=HOLD[P.hi];
+    $("fHold").value=h.hold;$("fDays").value=210;$("fSold").value=r2(h.sales.reduce((a,s)=>a+s.s,0),2);
+    $("fPlan").value=h.plan;$("fPrice").value=D.cfg.price;$("fLimit").value=r2(D.cfg.price*.93,2);
+    renderHoldersS();renderRule();
+  });
+}
+function renderHoldersS(){
+  $("affSeg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",+b.dataset.v===HOLD[P.hi].aff));
+}
+function renderRule(){
+  const c=D.cfg,h=HOLD[P.hi];
+  P.reporting=c.reporting;
+  $("lHold").textContent=+$("fHold").value+"M";
+  $("lDays").textContent=$("fDays").value+" 天";
+  $("lSold").textContent=+$("fSold").value+"M 股";
+  $("lPlan").textContent=+$("fPlan").value+"M 股";
+  $("lPrice").textContent="$"+$("fPrice").value;
+  $("lLimit").textContent="$"+$("fLimit").value;
+  readParams();
+  const R=computeCapacity();
+  $("cap1").textContent=fmtM(R.cap1);$("cap2").textContent=fmtM(R.cap2);
+  $("capMax").textContent=P.aff?fmtM(R.cap)+" (=max)":"N/A（非关联方豁免数量限制）";
+  $("capRemain").textContent=P.aff?fmtM(R.capRemain):"不受 144(e) 限制";
+  const mx=Math.max(R.cap1,R.cap2,R.capRemain===Infinity?0:R.capRemain,1);
+  $("bar1").style.width=(R.cap1/mx*100)+"%";
+  $("bar2").style.width=(R.cap2/mx*100)+"%";
+  $("barMax").style.width=(P.aff?R.cap/mx*100:0)+"%";
+  $("barRemain").style.width=(P.aff?R.capRemain/mx*100:100)+"%";
+  $("checks").innerHTML=R.checks.map(k=>`<div class="chk ${k.ok}"><div class="ic">${k.ic}</div><div class="tx"><b>${k.t}</b><span>${k.s}</span></div></div>`).join("");
+  $("verdictN").innerHTML=R.eff.toFixed(2)+"<small> 百万股</small>";
+  $("verdictUsd").textContent="≈ $"+(R.effUSD/1e9).toFixed(3)+"B";
+  const limits=[];
+  if(P.aff)limits.push("Rule 144 剩余 "+fmtM(R.capRemain));
+  limits.push("计划授权 "+P.plan.toFixed(1)+"M");
+  limits.push("持仓 "+P.hold.toFixed(1)+"M");
+  $("verdictCap").innerHTML="取最小值："+limits.join(" / ")+(R.eff===0?"<br/><b style='color:#f87171'>有条件未满足，当前不可卖出</b>":"");
+  const pctGauge=P.aff?Math.min(100,R.capRemain/R.cap*100):100;
+  gGauge.setOption({
+    backgroundColor:"transparent",
+    series:[{type:"gauge",startAngle:210,endAngle:-30,min:0,max:100,radius:"92%",center:["50%","62%"],
+      axisLine:{lineStyle:{width:12,color:[[1,"#22304a"]]}},
+      progress:{show:true,width:12,itemStyle:{color:pctGauge>50?"#10b981":pctGauge>20?"#f59e0b":"#ef4444"}},
+      pointer:{show:false},axisTick:{show:false},splitLine:{show:false},axisLabel:{show:false},
+      detail:{valueAnimation:true,formatter:()=>P.aff?pctGauge.toFixed(0)+"%":"豁免",color:"#fff",fontSize:24,fontWeight:800,offsetCenter:[0,"10%"]},
+      title:{formatter:()=>"Rule 144 剩余额度占比",color:"#8b9bb4",fontSize:10,offsetCenter:[0,"38%"]},
+      data:[{value:pctGauge}]}]
+  },true);
+  renderRecovery();
+}
+function renderRecovery(){
+  const R=computeCapacity();
+  const daysA=[0,15,30,45,60,90];
+  const series=daysA.map(dd=>{
+    const cutoff=new Date(TODAY.getTime()+(dd-90)*day);
+    const rolled=HOLD[P.hi].sales.filter(s=>new Date(s.d)<cutoff).reduce((a,s)=>a+s.s,0);
+    const used=Math.max(0,+$("fSold").value-rolled);
+    return P.aff?r2(Math.max(0,Math.min(R.cap-used,P.hold,P.plan)),2):r2(Math.min(P.hold,P.plan),2);
+  });
+  gRec.setOption({
+    backgroundColor:"transparent",
+    grid:{left:58,right:18,top:24,bottom:32},
+    tooltip:{trigger:"axis",backgroundColor:"#0d1626",borderColor:"#22304a",textStyle:{color:"#e2e8f0",fontSize:11}},
+    xAxis:{type:"category",data:daysA.map(d=>d===0?"今天":"+"+d+"天"),axisLine:{lineStyle:{color:"#22304a"}},axisLabel:{color:"#8b9bb4",fontSize:10},axisTick:{show:false}},
+    yAxis:{type:"value",name:"百万股",nameTextStyle:{color:"#5b6b85",fontSize:9},axisLabel:{color:"#8b9bb4",fontSize:10},splitLine:{lineStyle:{color:"rgba(34,48,74,.5)"}}},
+    series:[{type:"bar",data:series,barWidth:"46%",itemStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:"#a78bfa"},{offset:1,color:"#5b21b6"}]),borderRadius:[4,4,0,0]},
+      label:{show:true,position:"top",color:"#c4b5fd",fontSize:10,formatter:v=>v.value.toFixed(1)},
+      markLine:{symbol:"none",data:[{yAxis:+$("fSold").value,label:{formatter:"当前已卖",color:"#f87171",fontSize:9},lineStyle:{color:"#ef4444",type:"dashed",width:1}}]}}]
+  },true);
+  const tbl=`<tr><th>卖出日期</th><th>股数 (M)</th><th>距今天数</th><th>滚出窗口</th><th>状态</th></tr>`+
+    HOLD[P.hi].sales.map(s=>{
+      const dd=Math.round((TODAY-new Date(s.d))/day);
+      const out=dd>90;
+      return `<tr><td>${s.d}</td><td>${s.s.toFixed(2)}</td><td>${dd} 天</td><td>${out?"已滚出":"约 "+(90-dd)+" 天后"}</td><td class="${out?"out":""}">${out?"额度已恢复":"占用 90 天额度"}</td></tr>`;
+    }).join("");
+  $("salesTbl").innerHTML=tbl;
+}
+
+/* ============ 加载与交互 ============ */
+function load(sym){
+  D={sym,cfg:CFG[sym]||{name:sym,type:"US",cap:"—",price:100,shares:5000,awv:50,reporting:true},hi:0};
+  $("symbolInput").value=sym;
+  $("cname").textContent=D.cfg.name;
+  const m=TM[D.cfg.type];$("tag").className="tag "+m.c;$("tag").textContent=m.l;
+  $("price").textContent="$"+D.cfg.price;$("cap").textContent=D.cfg.cap;$("shares").textContent=fmtM(D.cfg.shares);
+  const q=$("quick");q.innerHTML=SYMS.map(s=>`<button data-s="${s}" class="${s===sym?"on":""}">${s}</button>`).join("");
+  q.querySelectorAll("button").forEach(b=>b.onclick=()=>load(b.dataset.s));
+  buildGraph();buildHolders();
+  const h=HOLD[0];
+  $("fHold").max=Math.max(60,Math.ceil(h.hold*1.5));$("fHold").value=h.hold;
+  $("fDays").value=210;$("fSold").value=r2(h.sales.reduce((a,s)=>a+s.s,0),2);
+  $("fPlan").value=h.plan;$("fPrice").value=D.cfg.price;$("fLimit").value=r2(D.cfg.price*.93,2);
+  $("fPrice").max=Math.max(400,Math.ceil(D.cfg.price*1.5));$("fLimit").max=$("fPrice").max;
+  renderGraph();renderHolders();renderHoldersS();renderRule();
+}
+function bind(){
+  ["fHold","fDays","fSold","fPlan","fPrice","fLimit"].forEach(id=>$(id).addEventListener("input",renderRule));
+  $("winSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    $("winSeg").querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");renderRule();
+  });
+  $("affSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    HOLD[P.hi].aff=+b.dataset.v;renderHoldersS();renderRule();
+  });
+  $("loadBtn").onclick=()=>load($("symbolInput").value.trim().toUpperCase()||"AAPL");
+  $("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter")load($("symbolInput").value.trim().toUpperCase()||"AAPL")});
+}
+window.addEventListener("load",()=>{
+  initCharts();bind();load("AAPL");
+  window.addEventListener("resize",()=>{gChart&&gChart.resize();gGauge&&gGauge.resize();gRec&&gRec.resize()});
+});
+</script>
+</body>
+</html>

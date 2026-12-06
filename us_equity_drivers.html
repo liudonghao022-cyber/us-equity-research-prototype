@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>股价驱动模块 · 关系聚合</title>
+<script src="./echarts.min.js"></script>
+<style>
+:root{
+  --bg:#080c14;--panel:#101827;--panel2:#151f31;--border:#22304a;
+  --text:#e2e8f0;--muted:#8b9bb4;--dim:#5b6b85;
+  --blue:#3b82f6;--purple:#8b5cf6;--up:#ef4444;--down:#10b981;--warn:#f59e0b;--cyan:#06b6d4;--pink:#f472b6;--orange:#f97316;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.app{min-height:100vh;display:flex;flex-direction:column}
+
+/* 顶栏 */
+.topbar{background:linear-gradient(90deg,#0d1420,#111a2b);border-bottom:1px solid var(--border);padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;position:sticky;top:0;z-index:60}
+.brand{font-weight:800;font-size:15px;color:#fff;white-space:nowrap}.brand span{color:var(--blue)}
+.brand small{display:block;font-size:9px;color:var(--dim);letter-spacing:1px}
+.sym input{background:#0a1120;border:1px solid var(--border);color:#fff;padding:6px 9px;border-radius:5px;width:110px;font-size:13px;font-weight:700;text-transform:uppercase;outline:none}
+.btn{background:var(--blue);color:#fff;border:none;padding:6px 12px;border-radius:5px;cursor:pointer;font-weight:600;font-size:11px}
+.quick{display:flex;gap:3px;flex-wrap:wrap}
+.quick button{background:#16223a;border:1px solid var(--border);color:var(--muted);border-radius:4px;padding:3px 7px;cursor:pointer;font-size:10px}
+.quick button.on,.quick button:hover{border-color:var(--blue);color:#fff}
+.co{display:flex;align-items:center;gap:7px}.co .n{font-weight:700;font-size:14px;color:#fff}
+.tag{padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700}
+.tag-us{background:rgba(59,130,246,.18);color:#60a5fa;border:1px solid rgba(59,130,246,.4)}
+.tag-20f{background:rgba(6,182,212,.18);color:#22d3ee;border:1px solid rgba(6,182,212,.4)}
+.tag-40f{background:rgba(139,92,246,.18);color:#a78bfa;border:1px solid rgba(139,92,246,.4)}
+.q{margin-left:auto;display:flex;gap:14px}.q div{font-size:9.5px;color:var(--muted)}.q b{display:block;font-size:13px;color:#fff}
+.up{color:var(--up)!important}.down{color:var(--down)!important}
+
+/* 理念条 */
+.concept{background:linear-gradient(90deg,#0f1a2e,#131f36);border-bottom:1px solid var(--border);padding:9px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.concept .lead{font-size:11px;color:#cbd5e1}
+.concept .lead b{color:#fff}
+.concept .rel{display:flex;gap:7px;align-items:center}
+.rbadge{font-size:10px;font-weight:700;padding:3px 9px;border-radius:10px}
+.rbadge.time{background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.35)}
+.rbadge.cmp{background:rgba(249,115,22,.15);color:#fb923c;border:1px solid rgba(249,115,22,.35)}
+.concept .note{font-size:10px;color:var(--dim)}
+
+/* 模块网格 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:12px;padding:14px 18px;align-items:start}
+@media(max-width:560px){.grid{grid-template-columns:1fr}}
+.mod{background:var(--panel);border:1px solid var(--border);border-radius:9px;overflow:hidden;transition:.15s}
+.mod:hover{border-color:#34507a;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+.mod-head{padding:11px 14px;border-bottom:1px solid var(--border);background:var(--panel2);display:flex;align-items:center;gap:9px}
+.mod-ico{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.mod-name{font-size:13px;font-weight:800;color:#fff;flex:1}
+.mod-rel{font-size:9.5px;font-weight:700;padding:3px 8px;border-radius:10px;white-space:nowrap}
+.mod-rel.time{background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.35)}
+.mod-rel.cmp{background:rgba(249,115,22,.15);color:#fb923c;border:1px solid rgba(249,115,22,.35)}
+.mod-rel.both{background:rgba(139,92,246,.15);color:#c4b5fd;border:1px solid rgba(139,92,246,.35)}
+.mod-desc{padding:9px 14px 0;font-size:10.5px;color:var(--muted);line-height:1.6}
+
+/* 关系区：实际vs预期 */
+.cmp-box{padding:11px 14px}
+.cmp-row{margin-bottom:10px}
+.cmp-row:last-child{margin-bottom:0}
+.cmp-top{display:flex;align-items:center;gap:6px;margin-bottom:5px}
+.cmp-k{font-size:10.5px;color:#cbd5e1;font-weight:600;flex:1}
+.cmp-sur{font-size:10.5px;font-weight:800;font-family:ui-monospace,monospace}
+.cmp-pair{display:flex;gap:8px;align-items:center}
+.cmp-side{flex:1}
+.cmp-lbl{font-size:9px;color:var(--dim);margin-bottom:2px}
+.bar{height:9px;border-radius:3px;background:#0d1626;overflow:hidden;position:relative;border:1px solid var(--border)}
+.bar i{display:block;height:100%;border-radius:3px}
+.bar.a i{background:linear-gradient(90deg,#2563eb,#60a5fa)}
+.bar.e i{background:linear-gradient(90deg,#475569,#64748b)}
+.cmp-val{font-size:11px;font-weight:800;font-family:ui-monospace,monospace;margin-top:2px}
+
+/* 关系区：时间前后 */
+.seq-box{padding:12px 14px}
+.seq{display:flex;align-items:stretch;overflow-x:auto;padding-bottom:4px}
+.snode{flex:1;min-width:88px;position:relative;text-align:center;padding:0 4px}
+.snode:not(:last-child)::after{content:"→";position:absolute;right:-6px;top:14px;color:var(--dim);font-size:13px;z-index:2}
+.sdate{font-size:9px;color:var(--dim);font-family:ui-monospace,monospace;height:13px}
+.sdot{width:9px;height:9px;border-radius:50%;background:var(--c);margin:5px auto;position:relative;z-index:1;box-shadow:0 0 0 3px var(--bg)}
+.slabel{font-size:10px;color:#cbd5e1;line-height:1.35;margin-top:4px}
+.sval{font-size:10.5px;font-weight:800;font-family:ui-monospace,monospace;margin-top:3px}
+.seq-line{height:2px;background:linear-gradient(90deg,transparent,var(--dim),transparent);margin:0 0 4px}
+
+/* 关系区：条件约束 */
+.cond-box{padding:0 14px 10px}
+.cond-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.cond{background:#0d1626;border:1px solid var(--border);border-radius:4px;padding:6px 8px;font-size:9.5px;color:var(--muted)}
+.cond b{display:block;color:#cbd5e1;font-size:10px;margin-bottom:1px}
+
+/* 股价影响（统一落脚点） */
+.impact{margin:0 14px 13px;background:linear-gradient(100deg,#0f1a2e,#131f36);border:1px solid var(--border);border-left:4px solid var(--ic);border-radius:6px;padding:10px 12px;display:flex;align-items:center;gap:12px}
+.impact .il{flex:1}
+.impact .il .t{font-size:9.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.7px}
+.impact .il .d{font-size:10px;color:var(--muted);margin-top:2px;line-height:1.5}
+.impact .iv{font-size:24px;font-weight:800;font-family:ui-monospace,monospace;white-space:nowrap}
+.impact .iv small{font-size:10px;color:var(--dim);display:block;text-align:right;font-weight:500;margin-top:1px}
+
+/* 底部总览 */
+.summary{margin:0 18px 18px;background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:14px 16px}
+.summary h3{font-size:12px;color:#fff;margin-bottom:10px;display:flex;align-items:center;gap:7px}
+.summary h3::before{content:"";width:3px;height:13px;background:var(--up);border-radius:2px}
+.sum-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.sum-card{background:#0d1626;border:1px solid var(--border);border-radius:5px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between}
+.sum-card .n{font-size:10px;color:var(--muted)}
+.sum-card .v{font-size:14px;font-weight:800;font-family:ui-monospace,monospace}
+.footer{padding:10px 18px;color:var(--dim);font-size:9.5px;text-align:center;border-top:1px solid var(--border)}
+.tip{font-size:9.5px;color:var(--dim);margin-top:9px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">DRIVER<span>MODULES</span><small>RELATION-BASED PRICE IMPACT</small></div>
+    <div class="sym"><input id="symbolInput" value="AAPL" maxlength="8"><button class="btn" id="loadBtn" style="margin-left:4px">加载</button></div>
+    <div class="quick" id="quick"></div>
+    <div class="co"><span class="n" id="cname">—</span><span class="tag" id="tag">—</span></div>
+    <div class="q"><div>最新价<b id="price">—</b></div><div>市值<b id="cap">—</b></div><div>净资产<b id="eq">—</b></div></div>
+  </header>
+
+  <div class="concept">
+    <span class="lead"><b>组织逻辑：</b>每个模块 = 因某种关系绑在一起的数据 → 共同指向股价影响</span>
+    <span class="rel"><span class="rbadge time">时间前后</span><span class="rbadge cmp">实际 vs 预期</span></span>
+    <span class="note">两种关系 · 九个模块 · 每个模块都回答同一个问题：对股价有什么影响</span>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="summary">
+    <h3>股价影响总览（各模块对价格的驱动方向）</h3>
+    <div class="sum-grid" id="sum"></div>
+    <div class="tip">说明：涨红跌绿。影响幅度为事件窗口收益 / 公告反应 / 后 N 日超额收益，口径写在每个模块内。数据为模拟生成，仅用于产品设计验证，不构成投资建议。</div>
+  </div>
+  <div class="footer">DRIVER MODULES · 数据为模拟生成，仅用于产品设计验证</div>
+</div>
+
+<script>
+const CFG={
+  AAPL:{name:"Apple Inc.",type:"US",cap:"3.52T",price:228.5,eq:"正",ops:["iPhone出货(M)","服务增速","活跃设备(亿)"],u:["M","%","亿"],b:[48,12,22],risk:null,ipo:"2012"},
+  NVDA:{name:"NVIDIA Corp.",type:"US",cap:"3.41T",price:138.5,eq:"正",ops:["数据中心(B)","GPU出货(M)","毛利率"],u:["B","M","%"],b:[26,4.8,74],risk:null,ipo:"1999"},
+  MSFT:{name:"Microsoft Corp.",type:"US",cap:"3.28T",price:436.2,eq:"正",ops:["Azure增速","M365订阅(M)","Teams月活(M)"],u:["%","M","M"],b:[33,74,320],risk:null,ipo:"1986"},
+  TSLA:{name:"Tesla Inc.",type:"US",cap:"1.12T",price:352.6,eq:"正",ops:["交付(万辆)","单车收入(万$)","超充桩(万)"],u:["万辆","万$","万"],b:[46,6.2,6.4],risk:null,ipo:"2010"},
+  RIVN:{name:"Rivian Automotive",type:"US",cap:"14.2B",price:14.3,eq:"负",ops:["交付(辆)","单车毛利($)","现金消耗(亿$)"],u:["辆","$","亿$"],b:[13000,-3200,15],risk:"持续亏损+净资产为负",ipo:"2024",recent:true},
+  BABA:{name:"Alibaba Group",type:"20F",cap:"218B",price:89.3,eq:"正",ops:["GMV增速","月活(亿)","云收入增速"],u:["%","亿","%"],b:[8,9.3,13],risk:null,ipo:"2014"},
+  SHOP:{name:"Shopify Inc.",type:"40F",cap:"124B",price:92.8,eq:"正",ops:["GMV(B)","订阅增速","商户(M)"],u:["B","%","M"],b:[68,29,2.6],risk:null,ipo:"2015"},
+  TSM:{name:"TSMC",type:"20F",cap:"980B",price:192.4,eq:"正",ops:["晶圆出货(万片)","先进制程占比","产能利用率"],u:["万片","%","%"],b:[38,62,94],risk:null,ipo:"1997"},
+  PDD:{name:"PDD Holdings",type:"20F",cap:"148B",price:106.8,eq:"正",ops:["GMV增速","活跃买家(亿)","Temu收入(B)"],u:["%","亿","B"],b:[22,9.2,18],risk:null,ipo:"2018"},
+  NIO:{name:"NIO Inc.",type:"20F",cap:"12.4B",price:5.24,eq:"负",ops:["交付(辆)","单车收入(万元)","门店数"],u:["辆","万","家"],b:[22000,28.5,450],risk:"持续亏损+不满足上市标准",ipo:"2018"},
+  JD:{name:"JD.com Inc.",type:"20F",cap:"62B",price:38.6,eq:"正",ops:["GMV增速","活跃用户(亿)","履约费率"],u:["%","亿","%"],b:[7,5.8,6.2],risk:null,ipo:"2014"}
+};
+const SYMS=["AAPL","NVDA","MSFT","TSLA","BABA","SHOP","TSM","PDD","NIO","RIVN","JD"];
+const TM={US:{l:"美国本土发行人",c:"tag-us",q:"10-Q",a:"10-K"},"20F":{l:"FPI外国发行人(20-F)",c:"tag-20f",q:"6-K",a:"20-F"},"40F":{l:"加拿大MJDS(40-F)",c:"tag-40f",q:"6-K",a:"40-F"}};
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const r2=(x,n=2)=>Number(x.toFixed(n)),pct=x=>(x>0?"+":"")+x.toFixed(2)+"%",cc=x=>x>0?"up":x<0?"down":"";
+let D=null,MODS=[];
+
+/* ============ 构建九个驱动模块 ============ */
+function buildModules(){
+  const c=D.cfg,m=TM[c.type],rnd=rng(hash(D.sym));
+  const eps=+(0.9+rnd()*.8).toFixed(2),epsC=+(eps*(.92+rnd()*.1)).toFixed(2);
+  const rev=+(18+rnd()*14).toFixed(1),revC=+(rev*(.95+rnd()*.08)).toFixed(1);
+  const es=r2((eps-epsC)/epsC*100,2),rs=r2((rev-revC)/revC*100,2);
+  const wr=+((es+rs)/2*.6+r2((rnd()-.5)*3,2)).toFixed(2);
+  const gOld=r2(eps*3.6,2),gNew=r2(eps*3.6*(rnd()>.45?1.11:.9),2),gMarket=r2(eps*3.6*1.04,2);
+  const opA=c.b.map((_,i)=>r2(c.b[i]*(.9+rnd()*.25),c.u[i]==="%"||c.u[i]==="万$"?1:0));
+  const opE=c.b.map((_,i)=>r2(c.b[i]*(.9+rnd()*.18),c.u[i]==="%"||c.u[i]==="万$"?1:0));
+  const opSur=r2((opA[0]-opE[0])/opE[0]*100,2);
+  const tpOld=r2(c.price*.87,1),tpNew=r2(c.price*(1.07+rnd()*.07),1);
+  const epsOldF=r2(eps*3.7,2),epsNewF=r2(eps*4.1,2);
+  const planPrice=r2(c.price*.94,1);
+  const planIn=r2((rnd()-.55)*8,2),planDis=r2((rnd()-.4)*14,2);
+  const lockRet=r2((rnd()-.7)*7,2);
+  const eventRet=r2((rnd()-.4)*8,2),ivChg=r2((rnd()-.4)*10,2);
+  const netAsset=c.eq==="负"?"-2.1B":"+18.6B";
+  const priceStd=c.price<1?"低于 $1":"高于 $1";
+
+  MODS=[
+  {
+    id:"earnings",name:"财报惊喜",ico:"📊",color:"#3b82f6",rel:"both",relLabel:"实际 vs 预期 + 时间前后",
+    desc:`实际财务数字 vs 分析师一致预期，差值即惊喜；财报发布后按事件窗口观察股价。`,
+    cmp:[
+      {k:"EPS",a:eps.toFixed(2),e:epsC.toFixed(2),s:es,av:eps,ev:epsC},
+      {k:"营收",a:rev+"B",e:revC+"B",s:rs,av:rev,ev:revC}
+    ],
+    seq:[{d:"2025-10-29",t:"财报发布",v:"",c:"#3b82f6"},{d:"盘前",t:"盘前异动",v:pct(r2(wr*.6,2)),c:"#f59e0b"},{d:"T+10",t:"窗口收益",v:pct(wr),c:wr>0?"#ef4444":"#10b981"}],
+    impact:{v:wr,l:"事件窗口[-5,+10]收益",d:`EPS 惊喜 ${pct(es)} · 营收惊喜 ${pct(rs)}`,c:wr>0?"#ef4444":"#10b981"}
+  },
+  {
+    id:"guidance",name:"盈利指引上调 / 下调",ico:"📈",color:"#f97316",rel:"cmp",relLabel:"实际 vs 预期",
+    desc:`公司新指引 vs 旧指引 vs 市场预期；指引方向本身就是一个价格驱动事件（财务）。`,
+    cmp:[
+      {k:"EPS 指引",a:gNew,e:gOld,s:r2((gNew-gOld)/gOld*100,2),av:gNew,ev:gOld},
+      {k:"vs 市场预期",a:gNew,e:gMarket,s:r2((gNew-gMarket)/gMarket*100,2),av:gNew,ev:gMarket}
+    ],
+    seq:[{d:"T-1",t:"市场预期",v:gMarket,c:"#64748b"},{d:"公告日",t:"指引"+((gNew-gOld)>0?"上调":"下调"),v:pct(r2((gNew-gOld)/gOld*100,1)),c:"#f97316"},{d:"T+5",t:"股价反应",v:pct(r2((gNew-gOld)/gOld*100*.5,2)),c:((gNew-gOld)>0)?"#ef4444":"#10b981"}],
+    impact:{v:r2((gNew-gOld)/gOld*100*.5,2),l:"指引公告日股价反应",d:`${m.q} 同步披露 · 分析师随后跟进修正`,c:((gNew-gOld)>0)?"#ef4444":"#10b981"}
+  },
+  {
+    id:"kpi",name:"运营 KPI 惊喜",ico:"⚙️",color:"#06b6d4",rel:"cmp",relLabel:"实际 vs 预期",
+    desc:`业务运营实际值 vs 市场预期（非会计口径）；成长股中运营惊喜常强于 EPS 惊喜。`,
+    cmp:[
+      {k:c.ops[0],a:String(opA[0]),e:String(opE[0]),s:opSur,av:opA[0],ev:opE[0]},
+      {k:c.ops[1],a:String(opA[1]),e:String(opE[1]),s:r2((opA[1]-opE[1])/Math.abs(opE[1])*100,2),av:opA[1],ev:opE[1]}
+    ],
+    seq:[{d:"业绩稿",t:"6-K / 10-Q 附件",v:"",c:"#06b6d4"},{d:"盘前",t:"运营数据披露",v:pct(r2(opSur*.55,2)),c:"#f59e0b"},{d:"开盘",t:"价格反应",v:pct(r2(opSur*.6,2)),c:opSur>0?"#ef4444":"#10b981"}],
+    impact:{v:r2(opSur*.6,2),l:"运营惊喜驱动盘前收益",d:`口径需打 metric_definition 标签 · 公司自定义`,c:opSur>0?"#ef4444":"#10b981"}
+  },
+  {
+    id:"analyst",name:"分析师预测变更",ico:"🧑‍💼",color:"#10b981",rel:"cmp",relLabel:"旧预测 vs 新预测",
+    desc:`机构研究员的目标价 / EPS 预测旧值 vs 新值；财报后 1–30 天修正形成闭环。`,
+    cmp:[
+      {k:"目标价",a:String(tpNew),e:String(tpOld),s:r2((tpNew-tpOld)/tpOld*100,2),av:tpNew,ev:tpOld},
+      {k:"FY EPS 预期",a:String(epsNewF),e:String(epsOldF),s:r2((epsNewF-epsOldF)/epsOldF*100,2),av:epsNewF,ev:epsOldF}
+    ],
+    seq:[{d:"10-29",t:"财报落地",v:"",c:"#3b82f6"},{d:"11-02",t:"机构修正",v:pct(r2((tpNew-tpOld)/tpOld*100,1)),c:"#10b981"},{d:"T+10",t:"估值重估",v:pct(r2((tpNew-tpOld)/tpOld*100*.3,2)),c:tpNew>tpOld?"#ef4444":"#10b981"}],
+    impact:{v:r2((tpNew-tpOld)/tpOld*100*.3,2),l:"修正后 10 日超额收益",d:`评级 持有→买入 · 覆盖机构 28 家`,c:tpNew>tpOld?"#ef4444":"#10b981"}
+  },
+  {
+    id:"plan",name:"10b5-1 减持计划",ico:"🔒",color:"#8b5cf6",rel:"time",relLabel:"时间前后",
+    desc:`采纳 → 冷却期 → 首次执行 → Form 4 卖出；各节点受黑窗期、Rule 144、开市状态、价格门槛约束。`,
+    seq:[
+      {d:"08-12",t:"计划采纳",v:"",c:"#8b5cf6"},
+      {d:"11-10",t:"冷却期结束",v:"90天",c:"#8b5cf6"},
+      {d:"11-18",t:"首次执行",v:"$"+planPrice,c:"#06b6d4"},
+      {d:"Form4",t:"持续卖出",v:"112K股",c:"#f472b6"}
+    ],
+    conds:[
+      {t:"黑窗期",d:"财报前15天至后2交易日禁止"},{t:"Rule 144",d:"每90天 ≤ 流通股 1%"},
+      {t:"交易所开市",d:"仅常规交易时段"},{t:"价格门槛",d:"≥ $"+planPrice}
+    ],
+    impact:{v:planIn,l:"计划内卖出后20日收益",d:`计划内 ${pct(planIn)} vs 自主交易 ${pct(planDis)} · 信号强度不同`,c:planIn>0?"#ef4444":"#10b981"}
+  },
+  {
+    id:"insider",name:"内部人交易（计划内 vs 自主）",ico:"👤",color:"#f472b6",rel:"cmp",relLabel:"实际 vs 预期收益对照",
+    desc:`Form 4 交易按性质分组：10b5-1 计划内（预先锁定、信号弱）vs 自主交易（当下判断、信号强）。`,
+    cmp:[
+      {k:"计划内后20日",a:pct(planIn),e:"0%",s:planIn,av:planIn,ev:0},
+      {k:"自主后20日",a:pct(planDis),e:"0%",s:planDis,av:planDis,ev:0}
+    ],
+    seq:[{d:"Form4",t:"交易披露",v:"",c:"#f472b6"},{d:"T+20",t:"超额收益",v:pct(planDis),c:planDis>0?"#ef4444":"#10b981"}],
+    impact:{v:planDis,l:"自主交易后20日超额收益",d:`过滤赠与等非市场交易 · 自主卖出信号更强`,c:planDis>0?"#ef4444":"#10b981"}
+  },
+  {
+    id:"lockup",name:"锁定期解禁",ico:"🔓",color:"#14b8a6",rel:"time",relLabel:"时间前后",
+    desc:`IPO → 180 天锁定期 → 解禁 → 成交量放大；供给冲击影响价格。`,
+    seq:[
+      {d:c.ipo+"上市",t:"IPO",v:"",c:"#14b8a6"},
+      {d:"+180天",t:"锁定期届满",v:"380M股",c:"#14b8a6"},
+      {d:"解禁窗",t:"成交量放大",v:"2.3×",c:"#f59e0b"},
+      {d:"T+10",t:"价格反应",v:pct(lockRet),c:lockRet>0?"#ef4444":"#10b981"}
+    ],
+    impact:{v:lockRet,l:"解禁窗口收益",d:`仅近期 IPO 公司适用 · 早期股东减持压力`,c:lockRet>0?"#ef4444":"#10b981"}
+  },
+  {
+    id:"delist",name:"退市风险",ico:"⚠️",color:"#dc2626",rel:"cmp",relLabel:"现状 vs 上市标准",
+    desc:`公司现状 vs 交易所上市标准；持续亏损、净资产为负、股价不达标触发合规审查。`,
+    cmp:[
+      {k:"净资产",a:netAsset,e:">0",s:c.eq==="负"?-100:100,av:c.eq==="负"?-1:1,ev:1},
+      {k:"股价",a:c.price.toFixed(2),e:"$1.00",s:c.price<1?-100:100,av:c.price,ev:1}
+    ],
+    seq:[{d:"连续亏损",t:"盈利不达标",v:"4年",c:"#dc2626"},{d:"净资产为负",t:"资产负债",v:netAsset,c:"#dc2626"},{d:"合规函",t:"交易所审查",v:"180天",c:"#f59e0b"}],
+    impact:{v:c.risk?-8.6:0,l:"风险披露当日股价",d:c.risk||"无退市风险 · 各项指标达标",c:c.risk?"#10b981":"#64748b"}
+  },
+  {
+    id:"event",name:"重大事件（8-K / 6-K）",ico:"📢",color:"#f59e0b",rel:"time",relLabel:"时间前后",
+    desc:`重大事件披露 → 隐含波动率脉冲 → 股价跳空；本土走 8-K，FPI 走 6-K。`,
+    seq:[
+      {d:"T-1",t:"事件前",v:"IV 正常",c:"#64748b"},
+      {d:"公告",t:"8-K / 6-K",v:"并购",c:"#f59e0b"},
+      {d:"T+0",t:"IV 脉冲",v:pct(ivChg),c:"#8b5cf6"},
+      {d:"T+1",t:"股价跳空",v:pct(eventRet),c:eventRet>0?"#ef4444":"#10b981"}
+    ],
+    impact:{v:eventRet,l:"事件当日股价反应",d:`IV 变化 ${pct(ivChg)} · 成交量放大`,c:eventRet>0?"#ef4444":"#10b981"}
+  }
+  ];
+  if(!c.recent){MODS=MODS.filter(x=>x.id!=="lockup")} // 老公司不显示解禁模块
+}
+
+/* ============ 渲染 ============ */
+const $=id=>document.getElementById(id);
+function cmpHTML(items){
+  return `<div class="cmp-box">${items.map(x=>{
+    const mx=Math.max(x.av,x.ev,1),aw=Math.max(6,Math.abs(x.av)/mx*100),ew=Math.max(6,Math.abs(x.ev)/mx*100);
+    return `<div class="cmp-row"><div class="cmp-top"><span class="cmp-k">${x.k}</span>
+      <span class="cmp-sur ${cc(x.s)}">${pct(x.s)}</span></div>
+      <div class="cmp-pair"><div class="cmp-side"><div class="cmp-lbl">实际 / 新值</div>
+        <div class="bar a"><i style="width:${aw}%"></i></div><div class="cmp-val">${x.a}</div></div>
+      <div class="cmp-side"><div class="cmp-lbl">预期 / 旧值</div>
+        <div class="bar e"><i style="width:${ew}%"></i></div><div class="cmp-val">${x.e}</div></div></div></div>`;
+  }).join("")}</div>`;
+}
+function seqHTML(nodes){
+  return `<div class="seq-box"><div class="seq-line"></div><div class="seq">${nodes.map(n=>
+    `<div class="snode" style="--c:${n.c}"><div class="sdate">${n.d}</div><div class="sdot"></div>
+      <div class="slabel">${n.t}</div>${n.v?`<div class="sval" style="color:${n.c}">${n.v}</div>`:""}</div>`).join("")}</div></div>`;
+}
+function render(){
+  $("cname").textContent=D.cfg.name;
+  const t=$("tag");t.className="tag "+D.meta.c;t.textContent=D.meta.l;
+  $("price").textContent=D.cfg.price;$("cap").textContent=D.cfg.cap;
+  const eq=$("eq");eq.textContent=D.cfg.eq;eq.className=D.cfg.eq==="负"?"up":"";
+  $("quick").innerHTML=SYMS.map(s=>`<button class="${s===D.sym?"on":""}" onclick="load('${s}')">${s}</button>`).join("");
+
+  $("grid").innerHTML=MODS.map(m=>{
+    const relCls=m.rel==="time"?"time":m.rel==="cmp"?"cmp":"both";
+    return `<div class="mod"><div class="mod-head">
+      <div class="mod-ico" style="background:${m.color}22">${m.ico}</div>
+      <div class="mod-name">${m.name}</div>
+      <div class="mod-rel ${relCls}">${m.relLabel}</div></div>
+      <div class="mod-desc">${m.desc}</div>
+      ${m.cmp?cmpHTML(m.cmp):""}
+      ${m.seq?seqHTML(m.seq):""}
+      ${m.conds?`<div class="cond-box"><div class="cond-grid">${m.conds.map(x=>
+        `<div class="cond"><b>${x.t}</b>${x.d}</div>`).join("")}</div></div>`:""}
+      <div class="impact" style="--ic:${m.impact.c}"><div class="il"><div class="t">股价影响</div>
+        <div class="d">${m.impact.d}</div></div>
+        <div class="iv ${m.impact.v>0?"up":m.impact.v<0?"down":""}" style="color:${m.impact.c}">${pct(m.impact.v)}
+        <small>${m.impact.l}</small></div></div></div>`;
+  }).join("");
+
+  $("sum").innerHTML=MODS.map(m=>`<div class="sum-card"><span class="n">${m.name}</span>
+    <span class="v ${m.impact.v>0?"up":m.impact.v<0?"down":""}">${pct(m.impact.v)}</span></div>`).join("");
+}
+function load(sym){
+  sym=(sym||$("symbolInput").value||"AAPL").trim().toUpperCase();$("symbolInput").value=sym;
+  const cfg=CFG[sym]||{name:sym,type:"US",cap:"—",price:100,eq:"正",ops:["营收增速","用户","毛利率"],u:["%","M","%"],b:[8,10,40],risk:null,ipo:"2015"};
+  D={sym,cfg,meta:TM[cfg.type]};
+  buildModules();render();
+}
+$("loadBtn").onclick=()=>load();
+$("symbolInput").onkeydown=e=>{if(e.key==="Enter")load()};
+load("AAPL");
+</script>
+</body>
+</html>

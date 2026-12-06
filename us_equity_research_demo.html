@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>美股多源数据研判系统 · 完整原型 (含 10b5-1 减持计划)</title>
+<script src="./echarts.min.js"></script>
+<style>
+:root{
+  --bg:#080c14; --panel:#101827; --panel2:#151f31; --border:#22304a;
+  --text:#e2e8f0; --muted:#8b9bb4; --dim:#5b6b85;
+  --accent:#3b82f6; --accent2:#8b5cf6;
+  --up:#ef4444; --down:#10b981; --warn:#f59e0b; --cyan:#06b6d4;
+  --font: -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.app{min-height:100vh;display:flex;flex-direction:column}
+
+/* ===== 顶栏 ===== */
+.topbar{background:linear-gradient(90deg,#0d1420,#111a2b);border-bottom:1px solid var(--border);padding:10px 18px;display:flex;align-items:center;gap:22px;flex-wrap:wrap;position:sticky;top:0;z-index:50}
+.brand{font-weight:800;font-size:16px;letter-spacing:.3px;color:#fff;white-space:nowrap}
+.brand span{color:var(--accent)}
+.brand small{display:block;font-size:10px;color:var(--dim);font-weight:500;letter-spacing:1px}
+.sym-control{display:flex;align-items:center;gap:6px}
+.sym-control input{background:#0a1120;border:1px solid var(--border);color:#fff;padding:7px 10px;border-radius:5px;width:130px;font-size:14px;font-weight:700;text-transform:uppercase;outline:none}
+.sym-control input:focus{border-color:var(--accent)}
+.btn{background:var(--accent);color:#fff;border:none;padding:7px 14px;border-radius:5px;cursor:pointer;font-weight:600;font-size:12px}
+.btn:hover{background:#2563eb}
+.quick{display:flex;gap:4px;flex-wrap:wrap}
+.quick button{background:#16223a;border:1px solid var(--border);color:var(--muted);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:11px}
+.quick button:hover{border-color:var(--accent);color:#fff}
+.company-info{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.company-info .cname{font-size:15px;font-weight:700;color:#fff}
+.tag{padding:3px 9px;border-radius:4px;font-size:11px;font-weight:700;white-space:nowrap}
+.tag-us{background:rgba(59,130,246,.18);color:#60a5fa;border:1px solid rgba(59,130,246,.4)}
+.tag-20f{background:rgba(6,182,212,.18);color:#22d3ee;border:1px solid rgba(6,182,212,.4)}
+.tag-40f{background:rgba(139,92,246,.18);color:#a78bfa;border:1px solid rgba(139,92,246,.4)}
+.hint{color:var(--dim);font-size:11px}
+.quote{margin-left:auto;display:flex;gap:18px;align-items:center;white-space:nowrap}
+.quote div{font-size:11px;color:var(--muted)}
+.quote b{display:block;font-size:15px;color:#fff;margin-top:1px}
+.up{color:var(--up)!important}.down{color:var(--down)!important}
+
+/* ===== 布局 ===== */
+.layout{display:grid;grid-template-columns:300px 1fr;gap:12px;padding:12px;flex:1;align-items:start}
+@media(max-width:1100px){.layout{grid-template-columns:1fr}.timeline-panel{height:420px!important}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.panel-head{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--panel2)}
+.panel-head h3{font-size:13px;font-weight:700;color:#fff;display:flex;align-items:center;gap:7px}
+.panel-head h3::before{content:"";width:3px;height:14px;background:var(--accent);border-radius:2px}
+
+/* ===== 时间轴 ===== */
+.timeline-panel{height:calc(100vh - 76px);position:sticky;top:70px;display:flex;flex-direction:column}
+.tl-filters{display:flex;gap:3px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--border)}
+.tl-filters button{background:#0e1626;border:1px solid var(--border);color:var(--muted);border-radius:3px;padding:3px 7px;cursor:pointer;font-size:10px}
+.tl-filters button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tl-body{overflow-y:auto;padding:12px;flex:1}
+.tl-body::-webkit-scrollbar{width:6px}.tl-body::-webkit-scrollbar-thumb{background:#2a3a56;border-radius:3px}
+.tl-item{position:relative;padding:0 0 14px 20px;border-left:2px solid var(--border);margin-left:6px}
+.tl-item:last-child{border-left-color:transparent}
+.tl-item::before{content:"";position:absolute;left:-6px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--panel);border:2px solid var(--dim)}
+.tl-item.filing::before{border-color:#3b82f6}
+.tl-item.event::before{border-color:var(--warn)}
+.tl-item.analyst::before{border-color:var(--down)}
+.tl-item.insider::before{border-color:#f472b6}
+.tl-item.plan::before{border-color:var(--accent2);box-shadow:0 0 0 3px rgba(139,92,246,.2)}
+.tl-item.ipo::before{border-color:#fff;background:#fff}
+.tl-date{font-size:10px;color:var(--dim);font-family:ui-monospace,monospace}
+.tl-title{font-size:12px;font-weight:600;color:#e2e8f0;margin:2px 0}
+.tl-desc{font-size:10.5px;color:var(--muted);line-height:1.45}
+.tl-badge{display:inline-block;font-size:9px;padding:1px 5px;border-radius:3px;margin-left:5px;font-weight:700}
+.badge-plan{background:rgba(139,92,246,.2);color:#c4b5fd}
+.badge-10b5{background:rgba(244,114,182,.18);color:#f9a8d4}
+
+/* ===== 主区 ===== */
+.main{display:flex;flex-direction:column;gap:12px;min-width:0}
+.overview-card{padding:12px 14px}
+.three-col{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+@media(max-width:900px){.three-col{grid-template-columns:1fr}}
+.sub-block{background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:11px}
+.sub-block h4{font-size:12px;color:#fff;margin-bottom:9px;display:flex;align-items:center;gap:6px}
+.sub-block h4 .dot{width:7px;height:7px;border-radius:50%}
+.kpis{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.kpi{flex:1;min-width:78px;background:#0d1626;border:1px solid var(--border);border-radius:5px;padding:7px 9px}
+.kpi .lbl{font-size:10px;color:var(--muted)}
+.kpi .val{font-size:16px;font-weight:800;color:#fff;margin-top:2px}
+.kpi .val.sm{font-size:14px}
+.chart-sm{height:150px;width:100%}
+.chart-main{height:300px;width:100%}
+
+/* ===== Tab ===== */
+.tabbar{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:0 12px;background:var(--panel2)}
+.tabbar button{background:transparent;border:none;border-bottom:2px solid transparent;color:var(--muted);padding:11px 11px;cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap}
+.tabbar button:hover{color:#fff}
+.tabbar button.on{color:#fff;border-bottom-color:var(--accent)}
+.tabbar button .num{display:inline-block;background:#1e2c44;color:var(--muted);border-radius:3px;padding:0 5px;margin-right:5px;font-size:10px}
+.tabbar button.on .num{background:var(--accent);color:#fff}
+.tabbody{padding:16px}
+.tabpane{display:none}.tabpane.on{display:block}
+.tabpane h2{font-size:15px;color:#fff;margin-bottom:4px}
+.tabpane .desc{color:var(--muted);font-size:12px;margin-bottom:14px;line-height:1.7}
+.tabpane .desc b{color:#cbd5e1}
+.warnbox{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);border-radius:5px;padding:8px 11px;color:#fbbf24;font-size:11px;margin-bottom:12px;line-height:1.6}
+.infobox{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.25);border-radius:5px;padding:8px 11px;color:#93c5fd;font-size:11px;margin-bottom:12px;line-height:1.6}
+
+/* ===== 表格 ===== */
+.tbl-wrap{overflow-x:auto;margin:10px 0;border:1px solid var(--border);border-radius:6px}
+table{width:100%;border-collapse:collapse;font-size:11.5px;white-space:nowrap}
+th{background:#16223a;color:var(--muted);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);position:sticky;top:0}
+td{padding:8px 10px;border-bottom:1px solid #1a2740;color:#cbd5e1}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(59,130,246,.06)}
+td.num,th.num{text-align:right;font-family:ui-monospace,monospace}
+.pill{padding:2px 7px;border-radius:3px;font-size:10px;font-weight:700}
+.p-up{background:rgba(239,68,68,.15);color:#fca5a5}
+.p-down{background:rgba(16,185,129,.15);color:#6ee7b7}
+.p-plan{background:rgba(139,92,246,.18);color:#c4b5fd}
+.p-disc{background:rgba(244,114,182,.15);color:#f9a8d4}
+.p-gray{background:#1e2c44;color:#94a3b8}
+.chart-lg{height:280px;width:100%;margin-top:8px}
+.chart-md{height:230px;width:100%;margin-top:8px}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:900px){.two-col{grid-template-columns:1fr}}
+.mini-card{background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:12px}
+.mini-card h4{font-size:12px;color:#fff;margin-bottom:8px}
+.rule-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:10px 0}
+.rule-card{background:#0d1626;border:1px solid var(--border);border-left:2px solid var(--accent2);border-radius:5px;padding:9px 11px}
+.rule-card .t{font-size:11px;font-weight:700;color:#c4b5fd;margin-bottom:3px}
+.rule-card .d{font-size:10.5px;color:var(--muted);line-height:1.5}
+.footer{padding:12px 18px;color:var(--dim);font-size:10px;text-align:center;border-top:1px solid var(--border)}
+.empty{color:var(--dim);text-align:center;padding:30px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">QUANT<span>DESK</span><small>MULTI-SOURCE EQUITY RESEARCH</small></div>
+    <div class="sym-control">
+      <input id="symbolInput" value="AAPL" placeholder="股票代码" maxlength="8">
+      <button class="btn" id="loadBtn">加载标的</button>
+    </div>
+    <div class="quick" id="quickSyms"></div>
+    <div class="company-info">
+      <span class="cname" id="companyName">—</span>
+      <span class="tag" id="issuerTag">—</span>
+      <span class="hint" id="filingHint"></span>
+    </div>
+    <div class="quote">
+      <div>最新价<b id="price">—</b></div>
+      <div>涨跌<b id="change">—</b></div>
+      <div>市值<b id="mktCap">—</b></div>
+      <div>Fwd PE<b id="fwdpe">—</b></div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- 左侧时间轴 -->
+    <aside class="panel timeline-panel">
+      <div class="panel-head"><h3>公司生命周期时间轴</h3><span class="hint" id="tlCount"></span></div>
+      <div class="tl-filters" id="tlFilters"></div>
+      <div class="tl-body" id="timelineList"></div>
+    </aside>
+
+    <!-- 右侧主区 -->
+    <main class="main">
+      <!-- 概览 -->
+      <section class="panel">
+        <div class="panel-head"><h3>多源数据同屏对齐</h3><span class="hint">SEC 财报 · 运营 KPI · 分析师预期 · 行情</span></div>
+        <div class="overview-card">
+          <div class="three-col">
+            <div class="sub-block">
+              <h4><span class="dot" style="background:#3b82f6"></span>SEC 财务指标</h4>
+              <div class="kpis" id="finKpis"></div>
+              <div class="chart-sm" id="chartFin"></div>
+            </div>
+            <div class="sub-block">
+              <h4><span class="dot" style="background:#f59e0b"></span>业务运营 KPI <span style="color:var(--dim);font-size:10px;font-weight:400">非会计口径</span></h4>
+              <div class="kpis" id="opKpis"></div>
+              <div class="chart-sm" id="chartOp"></div>
+            </div>
+            <div class="sub-block">
+              <h4><span class="dot" style="background:#10b981"></span>分析师一致预期</h4>
+              <div class="kpis" id="anKpis"></div>
+              <div class="chart-sm" id="chartAn"></div>
+            </div>
+          </div>
+          <div class="sub-block">
+            <h4><span class="dot" style="background:#06b6d4"></span>行情 K 线 + 事件标注 <span style="color:var(--dim);font-size:10px;font-weight:400">财报 / 8-K / 10b5-1 / 分析师事件</span></h4>
+            <div class="chart-main" id="chartMain"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 策略 Tab -->
+      <section class="panel">
+        <div class="tabbar" id="tabbar"></div>
+        <div class="tabbody" id="tabbody"></div>
+      </section>
+    </main>
+  </div>
+  <div class="footer">原型演示 · 全部数据为模拟生成，仅用于产品设计验证，不构成任何投资建议</div>
+</div>
+
+<script>
+/* ============================================================
+   数据层：基于 symbol 动态生成，无硬编码渲染
+   ============================================================ */
+const COMPANY_CFG = {
+  AAPL:{name:"Apple Inc.",type:"US",mktCap:"3.52T",price:228.5,sector:"消费电子 / SaaS",
+    ops:["iPhone 出货量(M)","服务业务收入增速","活跃设备数(亿)"],opUnit:["M","%","亿"],opBase:[48,12,22]},
+  BABA:{name:"Alibaba Group",type:"20F",mktCap:"218B",price:89.3,sector:"电商 / 云计算",
+    ops:["GMV 增速","月活用户(亿)","云收入增速"],opUnit:["%","亿","%"],opBase:[8,9.3,13]},
+  SHOP:{name:"Shopify Inc.",type:"40F",mktCap:"124B",price:92.8,sector:"电商 SaaS",
+    ops:["GMV(B)","订阅收入增速","商户数(M)"],opUnit:["B","%","M"],opBase:[68,29,2.6]},
+  NIO:{name:"NIO Inc.",type:"20F",mktCap:"12.4B",price:5.24,sector:"新能源汽车",
+    ops:["交付量(辆)","单车收入(万元)","门店数"],opUnit:["辆","万","家"],opBase:[22000,28.5,450]},
+  NVDA:{name:"NVIDIA Corp.",type:"US",mktCap:"3.41T",price:138.5,sector:"半导体 / AI",
+    ops:["数据中心收入(B)","GPU 出货(M)","毛利率"],opUnit:["B","M","%"],opBase:[26,4.8,74]},
+  JD:{name:"JD.com Inc.",type:"20F",mktCap:"62B",price:38.6,sector:"电商",
+    ops:["GMV 增速","活跃用户(亿)","履约费用率"],opUnit:["%","亿","%"],opBase:[7,5.8,6.2]}
+};
+const DEFAULT_SYMS=["AAPL","NVDA","BABA","SHOP","NIO","JD"];
+const TYPE_META={
+  US:{label:"美国本土发行人",cls:"tag-us",annual:"10-K",quarter:"10-Q",hint:"10-K / 10-Q / 8-K · DEF14A 薪酬"},
+  "20F":{label:"FPI 外国发行人 (20-F)",cls:"tag-20f",annual:"20-F",quarter:"6-K",hint:"20-F / 6-K · 无 10-Q · 薪酬在年报内"},
+  "40F":{label:"加拿大 MJDS (40-F)",cls:"tag-40f",annual:"40-F",quarter:"6-K",hint:"40-F / 6-K · MJDS 复用 AIF"}
+};
+
+/* 伪随机（按 symbol 固定种子，保证切换一致） */
+function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const r2=(x,n=2)=>Number(x.toFixed(n));
+const fmtDate=d=>d.toISOString().slice(0,10);
+
+function genCompany(symbol){
+  const cfg=COMPANY_CFG[symbol]||{name:symbol+" Inc.",type:"US",mktCap:"—",price:100,sector:"—",
+    ops:["营收增速","用户数","毛利率"],opUnit:["%","M","%"],opBase:[8,10,40]};
+  const rnd=mulberry32(hashStr(symbol));
+  const meta=TYPE_META[cfg.type];
+  const today=new Date("2026-12-05");
+
+  /* ---- 行情 K 线（近 120 交易日） ---- */
+  const kline=[],dates=[];
+  let p=cfg.price*0.82;
+  for(let i=119;i>=0;i--){
+    const d=new Date(today);d.setDate(d.getDate()-i*1.42);
+    const drift=(cfg.price-p)*0.02;
+    const shock=(rnd()-0.5)*cfg.price*0.028;
+    const open=p; p=Math.max(1,p+drift+shock);
+    const close=p, high=Math.max(open,close)*(1+rnd()*0.012), low=Math.min(open,close)*(1-rnd()*0.012);
+    const vol=Math.round((20+rnd()*70)*1e6);
+    const ds=fmtDate(d);dates.push(ds);kline.push([ds,open,close,low,high,vol]);
+  }
+  const last=kline[kline.length-1];
+  const chg=(last[2]-last[1])/last[1]*100;
+
+  /* ---- 财报期数据（最近 6 季） ---- */
+  const quarters=[];
+  for(let i=5;i>=0;i--){
+    const d=new Date(2025,7-i*3,28);
+    const rev=+(18+rnd()*14+i*0.6).toFixed(1);
+    const eps=+(0.9+rnd()*0.7+i*0.03).toFixed(2);
+    const cons=+(eps*(0.93+rnd()*0.1)).toFixed(2);
+    const revCons=+(rev*(0.96+rnd()*0.06)).toFixed(1);
+    quarters.push({
+      period:(d.getFullYear())+"Q"+(Math.floor(d.getMonth()/3)+1),
+      date:fmtDate(d),rev,revYoY:r2(4+rnd()*12,1),gm:r2(38+rnd()*12,1),
+      eps,cons,epsSurprise:r2((eps-cons)/Math.abs(cons)*100,1),
+      revCons,revSurprise:r2((rev-revCons)/revCons*100,1),
+      op:cfg.ops.map((_,j)=>r2(cfg.opBase[j]*(0.85+rnd()*0.3),cfg.opUnit[j]==="万"?1:0)),
+      opCons:cfg.ops.map((_,j)=>r2(cfg.opBase[j]*(0.86+rnd()*0.22),cfg.opUnit[j]==="万"?1:0)),
+      windowRet:r2((rnd()-0.35)*9,2)
+    });
+  }
+
+  /* ---- 分析师预期 ---- */
+  const analysts={consEPS:quarters[5].cons,consRev:quarters[5].revCons,
+    high:+(quarters[5].cons*1.22).toFixed(2),low:+(quarters[5].cons*0.78).toFixed(2),n:32,
+    tpAvg:r2(cfg.price*(1.08+rnd()*0.1),1),tpHigh:r2(cfg.price*1.35,1),tpLow:r2(cfg.price*0.8,1),
+    upside:r2((1.08+rnd()*0.1-1)*100,1),
+    rating:{buy:22,hold:8,sell:2},
+    fy1EPS:r2(quarters[5].eps*4.2,2),fy2EPS:r2(quarters[5].eps*4.9,2)};
+  const revisions=[];
+  for(let i=0;i<10;i++){
+    const d=new Date(2026,10-i*9,3+Math.floor(rnd()*20));
+    const old=r2(cfg.price*(0.85+rnd()*0.2),1);
+    const act=rnd()>0.38?1:-1;
+    revisions.push({date:fmtDate(d),firm:["摩根士丹利","高盛","摩根大通","美银","瑞银","花旗"][Math.floor(rnd()*6)],
+      action:act>0?"上调":"下调",old,neu:r2(old*(1+act*(0.03+rnd()*0.06)),1),
+      rating:rnd()>0.25?"买入":"持有",epsOld:r2(quarters[5].eps*3.9*(rnd()),2),epsNew:r2(quarters[5].eps*4.2*rnd(),2)});
+  }
+  const tpTrend=[];for(let i=0;i<12;i++){const d=new Date(2026,11-i,5);tpTrend.push({date:fmtDate(d),price:r2(cfg.price*(0.88+i*0.014+rnd()*0.05),1),cons:r2(quarters[5].eps*(0.85+i*0.015),2)})}
+
+  /* ===== 10b5-1 计划 + 内部人交易（重点新增） ===== */
+  const plans=[
+    {id:"P-2025-08",adopt:"2025-08-12",coolEnd:"2025-11-10",first:"2025-11-18",end:"2026-08-12",status:"执行中",shares:180000,executed:112000,person:"Tim Cook / CEO",note:"2022 新规后采纳，已过 90 天冷却期"},
+    {id:"P-2026-01",adopt:"2026-01-20",coolEnd:"2026-05-20",first:"2026-05-28",end:"2027-01-20",status:"执行中",shares:95000,executed:41000,person:"Luca Maestri / CFO",note:"董事高管层级，冷却期=2 个财报日或 90 天取短"},
+    {id:"P-2025-03",adopt:"2025-03-05",coolEnd:"2025-07-03",first:"2025-07-10",end:"2026-03-05",status:"已到期",shares:120000,executed:120000,person:"Katherine Adams / EVP",note:"计划已自然到期，全部执行完毕"}
+  ];
+  const insiders=[];
+  for(let i=0;i<9;i++){
+    const d=new Date(2026,10-i*11,4+Math.floor(rnd()*18));
+    const isPlan=rnd()>0.42;
+    const type=isPlan||rnd()>0.15?"卖出":"买入";
+    insiders.push({
+      date:fmtDate(d),
+      person:["Tim Cook / CEO","Luca Maestri / CFO","Katherine Adams / EVP","Arthur Levinson / 董事"][Math.floor(rnd()*4)],
+      type,shares:Math.round((8+rnd()*60))*1000,
+      price:r2(cfg.price*(0.9+rnd()*0.18),2),
+      code:isPlan?"10b5-1":"自主交易",
+      planId:isPlan?["P-2025-08","P-2026-01","P-2025-03"][Math.floor(rnd()*3)]:null,
+      gift:rnd()<0.08,
+      ret20:r2((rnd()-0.45)*12,2),ret60:r2((rnd()-0.42)*18,2)
+    });
+  }
+
+  /* ---- SEC 文件 + 事件（生命周期时间轴） ---- */
+  const filings=[];
+  filings.push({date:"2012-08-10",kind:"ipo",title:"IPO / F-1 上市",desc:"纳斯达克挂牌，募资规模创纪录",cat:"filing"});
+  filings.push({date:"2020-08-31",kind:"filing",title:"4:1 拆股",desc:"股东权益调整事件",cat:"filing"});
+  quarters.forEach((q,i)=>{
+    filings.push({date:q.date,kind:"filing",title:`${meta.quarter} · ${q.period} 财报`,desc:`营收 ${q.rev}B · EPS ${q.eps} · 运营 KPI 同步落盘`,cat:"filing"});
+    filings.push({date:q.date,kind:"event",title:`财报发布 ${q.period}`,desc:`EPS 惊喜 ${q.epsSurprise>0?"+":""}${q.epsSurprise}% · 窗口收益 ${q.windowRet>0?"+":""}${q.windowRet}%`,cat:"event"});
+  });
+  filings.push({date:fmtDate(new Date(2025,9,31)),kind:"filing",title:`${meta.annual} 年报`,desc:"审计财报 · MD&A · 内控 · 薪酬（FPI 无 DEF14A）",cat:"filing"});
+  filings.push({date:"2026-06-10",kind:"event",title:"8-K · 股票回购授权",desc:"新增 1000 亿美元回购额度",cat:"event"});
+  filings.push({date:"2026-04-22",kind:"event",title:"8-K · 高管变动",desc:"CFO 继任者公告",cat:"event"});
+  plans.forEach(pl=>{
+    filings.push({date:pl.adopt,kind:"plan",title:`10b5-1 计划采纳 ${pl.id}`,desc:`${pl.person} · ${pl.shares.toLocaleString()} 股 · 冷却期至 ${pl.coolEnd}`,cat:"plan"});
+  });
+  insiders.filter(x=>x.code==="10b5-1").slice(0,3).forEach(x=>{
+    filings.push({date:x.date,kind:"insider",title:"Form 4 · 10b5-1 计划卖出",desc:`${x.person} · ${(x.shares/1000).toFixed(0)}K 股 @ ${x.price}`,cat:"insider"});
+  });
+  filings.push({date:"2026-09-15",kind:"event",title:"13G · 机构持仓披露",desc:"被动持仓 7.2%",cat:"filing"});
+  revisions.slice(0,3).forEach(r=>{
+    filings.push({date:r.date,kind:"analyst",title:`分析师${r.action}目标价`,desc:`${r.firm} ${r.old}→${r.neu} · ${r.rating}`,cat:"analyst"});
+  });
+  filings.forEach(f=>f.ts=new Date(f.date).getTime());
+  filings.sort((a,b)=>b.ts-a.ts);
+
+  return {symbol,cfg,meta,kline,dates,last,chg,quarters,analysts,revisions,tpTrend,plans,insiders,filings};
+}
+
+/* 全局状态 */
+let D=null, charts={}, tlFilter=new Set(["filing","event","analyst","insider","plan","ipo"]);
+
+/* ============================================================
+   通用渲染工具
+   ============================================================ */
+const AXIS={axisLine:{lineStyle:{color:"#2a3a56"}},axisLabel:{color:"#7b8ca8",fontSize:10},
+  splitLine:{lineStyle:{color:"#17233a",type:"dashed"}}};
+const GRID={left:48,right:20,top:24,bottom:32};
+function mkChart(id,opt){
+  const el=document.getElementById(id);if(!el)return null;
+  if(!window.echarts){el.innerHTML='<div class="empty">ECharts 未加载 · 本demo需联网访问 CDN</div>';return null}
+  if(!charts[id])charts[id]=echarts.init(el);
+  charts[id].setOption(opt,true);return charts[id];
+}
+function baseOpt(){return{backgroundColor:"transparent",
+  textStyle:{color:"#94a3b8",fontFamily:"var(--font)"},
+  tooltip:{trigger:"axis",backgroundColor:"#111c30",borderColor:"#2a3a56",textStyle:{color:"#e2e8f0",fontSize:11}},
+  legend:{textStyle:{color:"#94a3b8",fontSize:10},top:0}}}
+const upC="#ef4444",downC="#10b981",blueC="#3b82f6",purpleC="#8b5cf6",warnC="#f59e0b",cyanC="#06b6d4";
+function kpiHTML(list){return list.map(k=>`<div class="kpi"><div class="lbl">${k.l}</div><div class="val ${k.c||""} ${k.sm?"sm":""}">${k.v}</div></div>`).join("")}
+function pct(x){return (x>0?"+":"")+x.toFixed(2)+"%"}
+function cls(x){return x>0?"up":x<0?"down":""}
+
+/* ============================================================
+   头部 / 时间轴 / 概览
+   ============================================================ */
+function renderHeader(){
+  const {cfg,meta,last,chg,analysts}=D;
+  document.getElementById("companyName").textContent=cfg.name;
+  const tag=document.getElementById("issuerTag");tag.className="tag "+meta.cls;tag.textContent=meta.label;
+  document.getElementById("filingHint").textContent=meta.hint;
+  document.getElementById("price").textContent=last[2].toFixed(2);
+  const ch=document.getElementById("change");ch.textContent=pct(chg);ch.className=cls(chg);
+  document.getElementById("mktCap").textContent=cfg.mktCap;
+  const pe=last[2]/analysts.fy1EPS;document.getElementById("fwdpe").textContent=pe.toFixed(1);
+}
+function renderQuick(){
+  document.getElementById("quickSyms").innerHTML=DEFAULT_SYMS.map(s=>
+    `<button onclick="loadCompany('${s}')" class="${D&&D.symbol===s?'on':''}">${s}</button>`).join("");
+}
+const CAT_LABEL={filing:"SEC 披露",event:"公司事件",analyst:"分析师",insider:"内部人",plan:"10b5-1",ipo:"IPO"};
+function renderTimeline(){
+  const list=D.filings.filter(f=>tlFilter.has(f.cat));
+  document.getElementById("tlCount").textContent=list.length+" 条";
+  document.getElementById("tlFilters").innerHTML=Object.keys(CAT_LABEL).map(k=>
+    `<button class="${tlFilter.has(k)?'on':''}" onclick="toggleTl('${k}')">${CAT_LABEL[k]}</button>`).join("");
+  document.getElementById("timelineList").innerHTML=list.map(f=>{
+    let badge="";
+    if(f.cat==="plan")badge='<span class="tl-badge badge-plan">10b5-1</span>';
+    if(f.cat==="insider")badge='<span class="tl-badge badge-10b5">Form4</span>';
+    return `<div class="tl-item ${f.kind}"><div class="tl-date">${f.date}</div>
+      <div class="tl-title">${f.title}${badge}</div><div class="tl-desc">${f.desc}</div></div>`;
+  }).join("");
+}
+function toggleTl(k){tlFilter.has(k)?tlFilter.delete(k):tlFilter.add(k);renderTimeline()}
+
+function renderOverview(){
+  const {quarters,analysts,cfg,op}=D;const q=quarters[quarters.length-1];
+  document.getElementById("finKpis").innerHTML=kpiHTML([
+    {l:"营收 YoY",v:pct(q.revYoY),c:cls(q.revYoY)},{l:"GAAP EPS",v:q.eps.toFixed(2)},
+    {l:"毛利率",v:q.gm.toFixed(1)+"%"},{l:"营收",v:q.rev+"B"}]);
+  document.getElementById("opKpis").innerHTML=kpiHTML(cfg.ops.map((n,i)=>({
+    l:n.split("(")[0],v:q.op[i]+(cfg.opUnit[i]==="%"?"%":""),sm:true})));
+  document.getElementById("anKpis").innerHTML=kpiHTML([
+    {l:"一致预期 EPS",v:analysts.consEPS.toFixed(2)},{l:"平均目标价",v:analysts.tpAvg},
+    {l:"上涨空间",v:pct(analysts.upside),c:cls(analysts.upside)},{l:"覆盖机构",v:analysts.n}]);
+
+  mkChart("chartFin",{...baseOpt(),grid:{left:38,right:32,top:18,bottom:24},
+    xAxis:{type:"category",data:quarters.map(x=>x.period),...AXIS},
+    yAxis:[{type:"value",...AXIS},{type:"value",min:30,max:60,...AXIS,splitLine:{show:false}}],
+    series:[
+      {name:"营收(B)",type:"bar",data:quarters.map(x=>x.rev),itemStyle:{color:blueC,borderRadius:[3,3,0,0]},barWidth:"45%"},
+      {name:"毛利率(%)",type:"line",yAxisIndex:1,data:quarters.map(x=>x.gm),smooth:true,itemStyle:{color:warnC},symbolSize:5}]});
+
+  mkChart("chartOp",{...baseOpt(),grid:{left:38,right:20,top:18,bottom:24},
+    xAxis:{type:"category",data:quarters.map(x=>x.period),...AXIS},
+    yAxis:{type:"value",...AXIS},
+    series:cfg.ops.map((n,i)=>({name:n.split("(")[0],type:"line",smooth:true,symbolSize:5,
+      data:quarters.map(x=>x.op[i]),itemStyle:{color:[warnC,cyanC,purpleC][i]}}))});
+
+  mkChart("chartAn",{...baseOpt(),grid:{left:38,right:20,top:18,bottom:24},
+    xAxis:{type:"category",data:D.tpTrend.slice().reverse().map(x=>x.date.slice(5)),...AXIS},
+    yAxis:{type:"value",scale:true,...AXIS},
+    series:[{name:"目标价",type:"line",smooth:true,symbolSize:5,data:D.tpTrend.slice().reverse().map(x=>x.price),
+      itemStyle:{color:downC},areaStyle:{color:"rgba(16,185,129,.12)"}},
+      {name:"EPS 预期",type:"line",smooth:true,symbolSize:4,data:D.tpTrend.slice().reverse().map(x=>x.cons),
+        itemStyle:{color:purpleC}}]});
+}
+
+function renderMainChart(){
+  const {dates,kline,filings}=D;
+  const vol=kline.map(k=>k[5]);
+  const dateSet=new Set(dates);
+  const marks=filings.filter(f=>["event","plan","analyst","insider"].includes(f.cat)&&dateSet.has(f.date)).slice(0,14);
+  const markLines=marks.map(f=>{
+    let c=f.cat==="plan"?purpleC:f.cat==="analyst"?downC:f.cat==="insider"?"#f472b6":warnC;
+    return {xAxis:f.date,lineStyle:{color:c,type:"dashed",width:1,opacity:.65},
+      label:{formatter:f.title.length>14?f.title.slice(0,14)+"…":f.title,color:c,fontSize:9,rotate:0,position:"end"}};
+  });
+  mkChart("chartMain",{...baseOpt(),grid:{left:52,right:64,top:26,bottom:52},
+    xAxis:{type:"category",data:dates,...AXIS},
+    yAxis:[{scale:true,...AXIS},{scale:true,axisLabel:{show:false},splitLine:{show:false},axisLine:{show:false}}],
+    series:[
+      {name:"K线",type:"candlestick",data:kline.map(k=>[k[1],k[2],k[3],k[4]]),
+        itemStyle:{color:upC,color0:downC,borderColor:upC,borderColor0:downC},
+        markLine:markLines.length?{symbol:"none",data:markLines}:undefined},
+      {name:"成交量",type:"bar",yAxisIndex:1,data:vol.map((v,i)=>({value:v,
+        itemStyle:{color:kline[i][2]>=kline[i][1]?"rgba(239,68,68,.3)":"rgba(16,185,129,.3)"}}))}]});
+}
+
+/* ============================================================
+   8 套策略 Tab 渲染
+   ============================================================ */
+const TABS=[
+  {id:"t1",n:"财报事件驱动",f:renderT1},
+  {id:"t2",n:"内部人交易 · 10b5-1",f:renderT2},
+  {id:"t3",n:"8-K 重大事件 + IV",f:renderT3},
+  {id:"t4",n:"13D / 13G 举牌",f:renderT4},
+  {id:"t5",n:"基本面 + 估值因子",f:renderT5},
+  {id:"t6",n:"全生命周期看板",f:renderT6},
+  {id:"t7",n:"运营 KPI 惊喜",f:renderT7},
+  {id:"t8",n:"分析师预期修订",f:renderT8}
+];
+
+/* ---- T1 财报事件驱动 ---- */
+function renderT1(){
+  const {quarters,meta}=D;
+  const rows=quarters.map(q=>`<tr><td>${q.date}</td><td class="num">${q.eps}</td><td class="num">${q.cons}</td>
+    <td class="num ${cls(q.epsSurprise)}">${pct(q.epsSurprise)}</td><td class="num ${cls(q.windowRet)}">${pct(q.windowRet)}</td>
+    <td class="num ${cls(q.windowRet*0.65)}">${pct(q.windowRet*0.65)}</td></tr>`).join("");
+  return `<h2>1 · 财报事件驱动（${meta.quarter} / 6-K + 行情 + 分析师预期）</h2>
+    <div class="desc">实际 EPS / 营收来自 <b>SEC 财报</b>（本土 10-Q · FPI 从 6-K 附件提取），预期来自 <b>分析师一致预期</b>。
+      惊喜率 = (实际 − 预期) / |预期|，取事件窗口 [−5, +10] 统计超额收益与盘前异动。</div>
+    <div class="warnbox">⚠️ FPI（20-F / 40-F 发行人）<b>没有 10-Q</b>，中概/加拿大公司的季度财报在 6-K 附件里。EDGAR 用 10-Q 过滤会丢失全部 FPI 数据。</div>
+    <div class="tbl-wrap"><table><thead><tr><th>财报日期</th><th class="num">实际 EPS</th><th class="num">预期 EPS</th>
+      <th class="num">EPS 惊喜率</th><th class="num">窗口[-5,+10]收益</th><th class="num">盘前异动</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="two-col">
+      <div class="mini-card"><h4>惊喜率 vs 事件窗口收益（散点）</h4><div class="chart-md" id="chartT1Scatter"></div></div>
+      <div class="mini-card"><h4>各季度 EPS 惊喜率分布</h4><div class="chart-md" id="chartT1Bar"></div></div>
+    </div>`;
+}
+function drawT1(){
+  const q=D.quarters;
+  mkChart("chartT1Scatter",{...baseOpt(),grid:GRID,xAxis:{type:"value",name:"EPS 惊喜率(%)",nameLocation:"middle",nameGap:24,...AXIS},yAxis:{type:"value",name:"窗口收益(%)",...AXIS},
+    series:[{type:"scatter",data:q.map(x=>[x.epsSurprise,x.windowRet]),symbolSize:12,
+      itemStyle:{color:p=>p.data[0]>0?upC:downC,opacity:.85}}]});
+  mkChart("chartT1Bar",{...baseOpt(),grid:GRID,xAxis:{type:"category",data:q.map(x=>x.period),...AXIS},yAxis:{type:"value",...AXIS},
+    series:[{type:"bar",data:q.map(x=>({value:x.epsSurprise,itemStyle:{color:x.epsSurprise>0?upC:downC}})),barWidth:"50%"}]});
+}
+
+/* ---- T2 内部人交易 + 10b5-1（重点） ---- */
+function renderT2(){
+  const {insiders,plans}=D;
+  const ruleCards=[
+    {t:"规则 10b5-1 · 预先计划",d:"内部人在<b>不知悉重大非公开信息</b>时预先设定交易计划，之后按计划自动执行，可规避内幕交易指控。"},
+    {t:"2022 新规 · 冷却期",d:"董事/高管采纳后须等待 <b>2 个完整财报日或 90 天</b>（取较短、最长 120 天）；其他人员 30 天。"},
+    {t:"善意 + 禁止重叠",d:"必须善意行事，原则上<b>不得同时存在多个重叠计划</b>，修改/终止需及时披露。"},
+    {t:"强制披露",d:"10-Q / 10-K 中披露计划的采纳、修改、终止；<b>Form 4 须勾选</b>交易是否依 10b5-1 执行。"}
+  ].map(r=>`<div class="rule-card"><div class="t">${r.t}</div><div class="d">${r.d}</div></div>`).join("");
+
+  const planRows=plans.map(p=>`<tr><td>${p.id}</td><td>${p.adopt}</td><td>${p.coolEnd}</td><td>${p.first}</td>
+    <td>${p.person}</td><td class="num">${(p.shares/1000).toFixed(0)}K</td><td class="num">${(p.executed/1000).toFixed(0)}K</td>
+    <td><span class="pill ${p.status==="执行中"?"p-plan":"p-gray"}">${p.status}</span></td></tr>`).join("");
+  const insRows=insiders.map(x=>`<tr><td>${x.date}</td><td>${x.person}</td>
+    <td><span class="pill ${x.type==="卖出"?"p-up":"p-down"}">${x.type}</span></td>
+    <td class="num">${(x.shares/1000).toFixed(0)}K</td><td class="num">${x.price}</td>
+    <td><span class="pill ${x.code==="10b5-1"?"p-plan":"p-disc"}">${x.code}</span></td>
+    <td>${x.planId||"—"}</td>${x.gift?'<td><span class="pill p-gray">赠与(过滤)</span></td>':"<td>—</td>"}
+    <td class="num ${cls(x.ret20)}">${pct(x.ret20)}</td><td class="num ${cls(x.ret60)}">${pct(x.ret60)}</td></tr>`).join("");
+
+  const cycle=plans[0];
+  const cycleHTML=`<div style="display:flex;align-items:center;gap:0;flex-wrap:wrap;margin:10px 0 4px">
+    <div style="background:#1e1b3a;border:1px solid var(--accent2);border-radius:5px;padding:8px 12px;text-align:center;min-width:120px">
+      <div style="font-size:10px;color:#c4b5fd">计划采纳</div><b style="font-size:12px">${cycle.adopt}</b></div>
+    <div style="color:var(--dim);padding:0 10px;font-size:11px">── 冷却期 90 天 ──▶</div>
+    <div style="background:#1a2333;border:1px solid var(--border);border-radius:5px;padding:8px 12px;text-align:center;min-width:120px">
+      <div style="font-size:10px;color:var(--muted)">可交易起始</div><b style="font-size:12px">${cycle.coolEnd}</b></div>
+    <div style="color:var(--dim);padding:0 10px;font-size:11px">──▶</div>
+    <div style="background:#0f2a24;border:1px solid var(--down);border-radius:5px;padding:8px 12px;text-align:center;min-width:120px">
+      <div style="font-size:10px;color:#6ee7b7">首次执行</div><b style="font-size:12px">${cycle.first}</b></div>
+    <div style="color:var(--dim);padding:0 10px;font-size:11px">── 执行窗口 ──▶</div>
+    <div style="background:#2a1a1a;border:1px solid var(--up);border-radius:5px;padding:8px 12px;text-align:center;min-width:120px">
+      <div style="font-size:10px;color:#fca5a5">计划到期</div><b style="font-size:12px">${cycle.end}</b></div>
+  </div>`;
+
+  return `<h2>2 · 内部人交易 Form 4 + 行情 —— 融入 10b5-1 减持计划</h2>
+    <div class="desc">内部人减持必须区分 <b>10b5-1 计划内交易</b>（预先锁定、信号弱）与 <b>自主交易</b>（反映当下判断、信号强），
+      并过滤赠与、遗产继承等非市场交易。统计交易后 20 / 60 日超额收益。</div>
+    <div class="rule-grid">${ruleCards}</div>
+    <div class="infobox">💡 <b>信号强度差异：</b>10b5-1 计划内卖出是几个月前就定好的，不代表高管当下看空；自主卖出信号意义更强。
+      需重点监控 <b>计划提前终止</b>（潜在负面）与 <b>财报前采纳 + 财报后集中执行</b> 的组合。</div>
+
+    <h4 style="color:#c4b5fd;margin:14px 0 4px">▎10b5-1 计划台账（采纳 → 冷却期 → 执行 → 终止）</h4>
+    ${cycleHTML}
+    <div class="tbl-wrap"><table><thead><tr><th>计划 ID</th><th>采纳日</th><th>冷却期结束</th><th>首次执行</th>
+      <th>计划人</th><th class="num">授权股数</th><th class="num">已执行</th><th>状态</th></tr></thead><tbody>${planRows}</tbody></table></div>
+
+    <h4 style="color:#fff;margin:14px 0 4px">▎Form 4 交易明细（含 10b5-1 标记列）</h4>
+    <div class="tbl-wrap"><table><thead><tr><th>日期</th><th>人员</th><th>方向</th><th class="num">股数</th><th class="num">价格</th>
+      <th>交易性质</th><th>关联计划</th><th>备注</th><th class="num">后 20 日</th><th class="num">后 60 日</th></tr></thead><tbody>${insRows}</tbody></table></div>
+
+    <div class="two-col">
+      <div class="mini-card"><h4>计划内 vs 自主交易 · 平均超额收益对比</h4><div class="chart-md" id="chartT2Compare"></div></div>
+      <div class="mini-card"><h4>10b5-1 计划执行进度</h4><div class="chart-md" id="chartT2Plan"></div></div>
+    </div>`;
+}
+function drawT2(){
+  const ins=D.insiders.filter(x=>!x.gift);
+  const plan=ins.filter(x=>x.code==="10b5-1"),disc=ins.filter(x=>x.code==="自主交易");
+  const avg=(a,k)=>a.length?a.reduce((s,x)=>s+x[k],0)/a.length:0;
+  mkChart("chartT2Compare",{...baseOpt(),grid:GRID,xAxis:{type:"category",data:["后 20 日","后 60 日"],...AXIS},yAxis:{type:"value",name:"平均超额收益(%)",...AXIS},
+    series:[
+      {name:"10b5-1 计划内",type:"bar",data:[r2(avg(plan,"ret20"),2),r2(avg(plan,"ret60"),2)],itemStyle:{color:purpleC},barWidth:"32%"},
+      {name:"自主交易",type:"bar",data:[r2(avg(disc,"ret20"),2),r2(avg(disc,"ret60"),2)],itemStyle:{color:"#f472b6"},barWidth:"32%"}]});
+  mkChart("chartT2Plan",{...baseOpt(),grid:{left:50,right:24,top:20,bottom:40},
+    xAxis:{type:"value",max:200000,...AXIS},yAxis:{type:"category",data:D.plans.map(p=>p.id.split("-")[1]),...AXIS},
+    series:[
+      {name:"已执行",type:"bar",stack:"t",data:D.plans.map(p=>p.executed),itemStyle:{color:purpleC},barWidth:"55%"},
+      {name:"剩余",type:"bar",stack:"t",data:D.plans.map(p=>p.shares-p.executed),itemStyle:{color:"#2a3a56"},barWidth:"55%"}]});
+}
+
+/* ---- T3 8-K / 6-K 重大事件 + IV ---- */
+function renderT3(){
+  const ev=[
+    {d:"2026-06-10",t:"股票回购授权",f:"8-K",ret:1.8,iv:-2.0,vol:2.4},
+    {d:"2026-04-22",t:"高管变动 (CFO)",f:"8-K",ret:-2.3,iv:4.6,vol:3.1},
+    {d:"2026-02-14",t:"重大合同签署",f:"8-K / 6-K",ret:3.2,iv:-1.2,vol:1.8},
+    {d:"2025-11-18",t:"业绩指引上调",f:"6-K",ret:4.1,iv:3.8,vol:2.9},
+    {d:"2025-09-30",t:"并购公告",f:"8-K",ret:2.6,iv:7.2,vol:4.2},
+    {d:"2025-08-12",t:"10b5-1 计划采纳",f:"10-Q 披露",ret:-0.4,iv:0.8,vol:1.1}
+  ];
+  const rows=ev.map(e=>`<tr><td>${e.d}</td><td>${e.t}</td><td>${e.f}</td>
+    <td class="num ${cls(e.ret)}">${pct(e.ret)}</td><td class="num ${cls(e.iv)}">${pct(e.iv)}</td><td class="num">${e.vol}×</td></tr>`).join("");
+  return `<h2>3 · 8-K / 6-K 重大事件 + 行情 + 期权 IV</h2>
+    <div class="desc">事件标签：并购、回购、高管变动、指引调整、诉讼。抓取事件瞬间<b>股价跳空、成交量放大、隐含波动率脉冲</b>，训练事件分类模型预测事件后涨跌概率。</div>
+    <div class="infobox">💡 FPI 的重大事件走 <b>6-K</b>（本土走 8-K）。10b5-1 计划的采纳/终止也需在定期报告中披露，作为事件标签之一。</div>
+    <div class="tbl-wrap"><table><thead><tr><th>事件时间</th><th>事件类型</th><th>文件</th><th class="num">当日股价</th><th class="num">IV 变化</th><th class="num">成交量倍数</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="chart-lg" id="chartT3IV"></div>`;
+}
+function drawT3(){
+  const ev=[["回购授权",1.8,-2.0],["高管变动",-2.3,4.6],["重大合同",3.2,-1.2],["指引上调",4.1,3.8],["并购公告",2.6,7.2],["10b5-1采纳",-0.4,0.8]];
+  mkChart("chartT3IV",{...baseOpt(),grid:{left:50,right:50,top:30,bottom:36},
+    xAxis:{type:"category",data:ev.map(e=>e[0]),...AXIS},
+    yAxis:[{type:"value",name:"股价%",...AXIS},{type:"value",name:"IV%",...AXIS,splitLine:{show:false}}],
+    series:[
+      {name:"当日股价反应",type:"bar",data:ev.map(e=>({value:e[1],itemStyle:{color:e[1]>0?upC:downC}})),barWidth:"35%"},
+      {name:"IV 变化",type:"line",yAxisIndex:1,data:ev.map(e=>e[2]),itemStyle:{color:warnC},symbolSize:8}]});
+}
+
+/* ---- T4 13D / 13G 举牌 ---- */
+function renderT4(){
+  const rows=[
+    ["2026-09-15","Vanguard Group","13G","7.2%","被动持仓","+4.1%"],
+    ["2026-06-30","BlackRock","13G","5.8%","被动持仓","+2.3%"],
+    ["2026-03-12","某激进基金","13D","6.1%","主动举牌 · 收购意图","+11.2%"],
+    ["2025-11-20","State Street","13G","5.3%","被动持仓","+1.8%"]
+  ].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td><span class="pill ${r[2]==="13D"?"p-up":"p-gray"}">${r[2]}</span></td>
+    <td class="num">${r[3]}</td><td>${r[4]}</td><td class="num ${cls(parseFloat(r[5]))}">${r[5]}</td></tr>`).join("");
+  return `<h2>4 · 13D / 13G 举牌大股东 + 行情</h2>
+    <div class="desc">区分主动举牌 <b>13D</b>（有收购/改变经营意图）与被动持仓 <b>13G</b>（投资目的）。监控 5% 以上股东新增/增持事件，跟踪后续股价行为。13D 的市场冲击通常显著大于 13G。</div>
+    <div class="tbl-wrap"><table><thead><tr><th>披露日期</th><th>持有人</th><th>表单</th><th class="num">持股比例</th><th>性质</th><th class="num">事件后 10 日收益</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="chart-md" id="chartT4"></div>`;
+}
+function drawT4(){
+  mkChart("chartT4",{...baseOpt(),grid:GRID,xAxis:{type:"category",data:["Vanguard 13G","BlackRock 13G","激进基金 13D","State St 13G"],...AXIS},yAxis:{type:"value",name:"10日收益(%)",...AXIS},
+    series:[{type:"bar",data:[4.1,2.3,11.2,1.8].map((v,i)=>({value:v,itemStyle:{color:i===2?upC:blueC}})),barWidth:"45%"}]});
+}
+
+/* ---- T5 基本面 + 估值因子 ---- */
+function renderT5(){
+  const {quarters,analysts,last}=D;
+  const rows=quarters.map(q=>{
+    const pe=last[2]/(q.eps*4),fpe=last[2]/analysts.fy1EPS;
+    return `<tr><td>${q.period}</td><td class="num ${cls(q.revYoY)}">${pct(q.revYoY)}</td><td class="num">${q.gm}%</td>
+      <td class="num">${pe.toFixed(1)}</td><td class="num">${fpe.toFixed(1)}</td><td class="num">${(last[2]/(q.rev*4/q.eps/0.1)).toFixed(1)}</td></tr>`;
+  }).join("");
+  return `<h2>5 · 基本面时间序列 + 行情估值因子</h2>
+    <div class="desc">季度财报指标对齐每日行情面板，计算 <b>PE(TTM)、Forward PE（依赖分析师预期）、PS、EV/EBITDA、FCF Yield</b>，用于横截面选股与因子打分。</div>
+    <div class="tbl-wrap"><table><thead><tr><th>季度</th><th class="num">营收增速</th><th class="num">毛利率</th><th class="num">PE(TTM)</th><th class="num">Forward PE</th><th class="num">相对估值</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="two-col">
+      <div class="mini-card"><h4>营收增速 vs 毛利率</h4><div class="chart-md" id="chartT5A"></div></div>
+      <div class="mini-card"><h4>估值因子（PE / Fwd PE）</h4><div class="chart-md" id="chartT5B"></div></div>
+    </div>`;
+}
+function drawT5(){
+  const q=D.quarters;
+  mkChart("chartT5A",{...baseOpt(),grid:GRID,xAxis:{type:"category",data:q.map(x=>x.period),...AXIS},yAxis:[{type:"value",name:"%",...AXIS}],
+    series:[{name:"营收增速",type:"line",data:q.map(x=>x.revYoY),itemStyle:{color:blueC},smooth:true},
+      {name:"毛利率",type:"line",data:q.map(x=>x.gm),itemStyle:{color:warnC},smooth:true}]});
+  mkChart("chartT5B",{...baseOpt(),grid:GRID,xAxis:{type:"category",data:q.map(x=>x.period),...AXIS},yAxis:{type:"value",...AXIS},
+    series:[{name:"PE(TTM)",type:"bar",data:q.map(x=>r2(D.last[2]/(x.eps*4),1)),itemStyle:{color:purpleC}},
+      {name:"Forward PE",type:"line",data:q.map(()=>r2(D.last[2]/D.analysts.fy1EPS,1)),itemStyle:{color:downC}}]});
+}
+
+/* ---- T6 全生命周期看板 ---- */
+function renderT6(){
+  const {meta,cfg,filings,plans}=D;
+  const counts={};filings.forEach(f=>counts[f.cat]=(counts[f.cat]||0)+1);
+  const stageCards=[
+    {t:"① 上市 IPO",d:`F-1 / S-1 → 挂牌。${cfg.sector}`,c:"#fff"},
+    {t:"② 锁定期解禁",d:"IPO 后 180 天，原始股东可减持",c:warnC},
+    {t:"③ 定期披露",d:`${meta.annual} 年报 / ${meta.quarter} 季报 · FPI 无 10-Q`,c:blueC},
+    {t:"④ 公司事件",d:"回购 · 并购 · 高管变动 · 8-K / 6-K",c:warnC},
+    {t:"⑤ 内部人交易",d:`Form 4 · ${plans.length} 个 10b5-1 计划 · 13D/G 举牌`,c:"#f472b6"},
+    {t:"⑥ 退市 / 私有化",d:"8-K / Form 25 退市申报",c:downC}
+  ].map(s=>`<div class="rule-card" style="border-left-color:${s.c}"><div class="t" style="color:${s.c}">${s.t}</div><div class="d">${s.d}</div></div>`).join("");
+  return `<h2>6 · 公司全生命周期时间线看板</h2>
+    <div class="desc">IPO（S-1 / F-1）→ 解禁 → 定期披露（${meta.annual} / ${meta.quarter}）→ 回购并购 → 内部人交易与 10b5-1 → 退市/私有化。
+      一条时间线串联 SEC 文件、公司事件、分析师动作与内部人交易，<b>左侧时间轴即本模块可视化</b>。</div>
+    <div class="rule-grid">${stageCards}</div>
+    <div class="two-col">
+      <div class="mini-card"><h4>生命周期事件构成</h4><div class="chart-md" id="chartT6A"></div></div>
+      <div class="mini-card"><h4>关键节点统计</h4><div class="chart-md" id="chartT6B"></div></div>
+    </div>`;
+}
+function drawT6(){
+  const counts={};D.filings.forEach(f=>counts[f.cat]=(counts[f.cat]||0)+1);
+  const names=Object.keys(counts).map(k=>({k,l:CAT_LABEL[k]}));
+  mkChart("chartT6A",{...baseOpt(),tooltip:{trigger:"item"},series:[{type:"pie",radius:["38%","65%"],
+    data:names.map(x=>({name:x.l,value:counts[x.k]})),label:{color:"#94a3b8",fontSize:10},
+    itemStyle:{borderColor:"#101827",borderWidth:2}}]});
+  mkChart("chartT6B",{...baseOpt(),grid:{left:90,right:30,top:16,bottom:24},
+    xAxis:{type:"value",...AXIS},yAxis:{type:"category",data:names.map(x=>x.l),...AXIS},
+    series:[{type:"bar",data:names.map(x=>counts[x.k]),itemStyle:{color:purpleC},barWidth:"50%"}]});
+}
+
+/* ---- T7 运营 KPI 惊喜 ---- */
+function renderT7(){
+  const {quarters,cfg}=D;const q=quarters[quarters.length-1];
+  const rows=cfg.ops.map((n,i)=>{
+    const s=r2((q.op[i]-q.opCons[i])/q.opCons[i]*100,2);
+    return `<tr><td>${q.period}</td><td>${n}</td><td class="num">${q.op[i]}</td><td class="num">${q.opCons[i]}</td>
+      <td class="num ${cls(s)}">${pct(s)}</td><td class="num ${cls(s*0.6)}">${pct(s*0.6)}</td></tr>`;
+  }).join("");
+  return `<h2>7 · 运营 KPI 惊喜驱动（新增）</h2>
+    <div class="desc">从 10-Q / 6-K 业绩新闻稿提取<b>业务运营指标</b>（MAU / ARR / 交付量 / GMV），对比分析师对运营指标的预期，计算运营惊喜。
+      成长股中运营惊喜对股价的驱动常强于 EPS 惊喜。</div>
+    <div class="warnbox">⚠️ 运营指标<b>无统一会计准则</b>，公司自定义口径！ETL 必须打 <code>metric_definition</code> 标签，否则跨公司对比失真。</div>
+    <div class="tbl-wrap"><table><thead><tr><th>财报期</th><th>运营指标</th><th class="num">实际值</th><th class="num">市场预期</th><th class="num">运营惊喜率</th><th class="num">盘前收益</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="two-col">
+      <div class="mini-card"><h4>运营 KPI 实际 vs 预期（最新季）</h4><div class="chart-md" id="chartT7A"></div></div>
+      <div class="mini-card"><h4>运营惊喜率时序</h4><div class="chart-md" id="chartT7B"></div></div>
+    </div>`;
+}
+function drawT7(){
+  const {quarters,cfg}=D;const q=quarters[quarters.length-1];
+  mkChart("chartT7A",{...baseOpt(),grid:{left:70,right:24,top:16,bottom:28},
+    xAxis:{type:"value",...AXIS},yAxis:{type:"category",data:cfg.ops.map(x=>x.split("(")[0]),...AXIS},
+    series:[{name:"实际",type:"bar",data:q.op,itemStyle:{color:warnC},barWidth:"35%"},
+      {name:"预期",type:"bar",data:q.opCons,itemStyle:{color:"#3b4a63"},barWidth:"35%"}]});
+  mkChart("chartT7B",{...baseOpt(),grid:GRID,xAxis:{type:"category",data:quarters.map(x=>x.period),...AXIS},yAxis:{type:"value",name:"惊喜率%",...AXIS},
+    series:cfg.ops.map((n,i)=>({name:n.split("(")[0],type:"line",smooth:true,symbolSize:5,
+      data:quarters.map(x=>r2((x.op[i]-x.opCons[i])/x.opCons[i]*100,2)),itemStyle:{color:[warnC,cyanC,purpleC][i]}}))});
+}
+
+/* ---- T8 分析师预期修订 ---- */
+function renderT8(){
+  const {revisions,analysts}=D;
+  const rows=revisions.map(r=>`<tr><td>${r.date}</td><td>${r.firm}</td>
+    <td><span class="pill ${r.action==="上调"?"p-up":"p-down"}">${r.action}</span></td>
+    <td class="num">${r.old}</td><td class="num">${r.neu}</td><td>${r.rating}</td>
+    <td class="num">${r.epsOld} → ${r.epsNew}</td></tr>`).join("");
+  return `<h2>8 · 分析师预期修订模型（新增）</h2>
+    <div class="desc">跟踪分析师评级、目标价、盈利预测的<b>上调/下调事件</b>；统计连续多季度预期下调作为风险预警。
+      结合基本面判断预期修订对未来超额收益的预测力，形成「财报发布 → 业绩落地 → 分析师调整 → 影响估值」闭环。</div>
+    <div class="infobox">💡 <b>Forward PE = 当前股价 / 未来 FY 预期 EPS</b>，依赖分析师预测而非历史财报。运营 KPI 超预期叠加财务惊喜构成双维度事件驱动。</div>
+    <div class="tbl-wrap"><table><thead><tr><th>修订日期</th><th>机构</th><th>动作</th><th class="num">旧目标价</th><th class="num">新目标价</th><th>评级</th><th class="num">EPS 预期变化</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="two-col">
+      <div class="mini-card"><h4>目标价修订趋势</h4><div class="chart-md" id="chartT8A"></div></div>
+      <div class="mini-card"><h4>评级分布（买入 ${analysts.rating.buy} / 持有 ${analysts.rating.hold} / 卖出 ${analysts.rating.sell}）</h4><div class="chart-md" id="chartT8B"></div></div>
+    </div>`;
+}
+function drawT8(){
+  const {revisions,analysts}=D;
+  const rs=revisions.slice().reverse();
+  mkChart("chartT8A",{...baseOpt(),grid:GRID,xAxis:{type:"category",data:rs.map(x=>x.date.slice(5)),...AXIS},yAxis:{type:"value",scale:true,...AXIS},
+    series:[{name:"目标价",type:"line",step:"middle",data:rs.map(x=>x.neu),itemStyle:{color:downC},symbolSize:6},
+      {name:"EPS 预期",type:"line",data:rs.map(x=>x.epsNew),itemStyle:{color:purpleC},symbolSize:5,yAxisIndex:0}]});
+  mkChart("chartT8B",{...baseOpt(),tooltip:{trigger:"item"},series:[{type:"pie",radius:"65%",
+    data:[{name:"买入",value:analysts.rating.buy,itemStyle:{color:upC}},
+      {name:"持有",value:analysts.rating.hold,itemStyle:{color:warnC}},
+      {name:"卖出",value:analysts.rating.sell,itemStyle:{color:downC}}],
+    label:{color:"#e2e8f0",formatter:"{b}: {c}"},itemStyle:{borderColor:"#101827",borderWidth:2}}]});
+}
+
+/* ============================================================
+   Tab 切换 / 初始化
+   ============================================================ */
+/* Tab HTML 渲染器与图表绘制器映射 */
+const DRAW={t1:drawT1,t2:drawT2,t3:drawT3,t4:drawT4,t5:drawT5,t6:drawT6,t7:drawT7,t8:drawT8};
+let drawn={};
+function switchTab(id){
+  document.querySelectorAll(".tabbar button").forEach(b=>b.classList.toggle("on",b.dataset.id===id));
+  document.querySelectorAll(".tabpane").forEach(p=>p.classList.toggle("on",p.id===id));
+  if(!drawn[id]){
+    if(DRAW[id])DRAW[id]();
+    drawn[id]=true;
+  }
+  setTimeout(()=>Object.values(charts).forEach(c=>c.resize()),30);
+}
+function loadCompany(sym){
+  sym=(sym||document.getElementById("symbolInput").value||"AAPL").trim().toUpperCase();
+  document.getElementById("symbolInput").value=sym;
+  D=genCompany(sym);
+  charts={};drawn={};
+  renderHeader();renderQuick();renderTimeline();renderOverview();renderMainChart();
+  document.getElementById("tabbar").innerHTML=TABS.map((t,i)=>
+    `<button data-id="${t.id}" class="${i===0?"on":""}" onclick="switchTab('${t.id}')"><span class="num">${i+1}</span>${t.n}</button>`).join("");
+  document.getElementById("tabbody").innerHTML=TABS.map((t,i)=>
+    `<div id="${t.id}" class="tabpane ${i===0?"on":""}">${t.f()}</div>`).join("");
+  drawn.t1=true;drawT1();
+  window.dispatchEvent(new Event("resize"));
+}
+document.getElementById("loadBtn").addEventListener("click",()=>loadCompany());
+document.getElementById("symbolInput").addEventListener("keydown",e=>{if(e.key==="Enter")loadCompany()});
+window.addEventListener("resize",()=>Object.values(charts).forEach(c=>c.resize()));
+loadCompany("AAPL");
+</script>
+</body>
+</html>
