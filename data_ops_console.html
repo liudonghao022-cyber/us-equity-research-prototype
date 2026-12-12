@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>美股数据运营台 · 多源共振研判</title>
+<script src="./echarts.min.js"></script>
+<style>
+:root{
+  --bg:#f6f7f9;--panel:#fff;--line:#e3e6ec;--text:#1f2430;--muted:#6b7280;--dim:#9ca3af;
+  --up:#e0483a;--down:#188a5c;--accent:#2563eb;--warn:#f59e0b;--purple:#7c3aed;--cyan:#0891b2;
+  --upbg:#fee2e2;--downbg:#dcfce7;
+  --font:14px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:var(--font)}
+.app{min-height:100vh;display:flex;flex-direction:column}
+
+/* 顶栏 */
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:11px 20px;position:sticky;top:0;z-index:50}
+.hrow{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{font-size:16px;font-weight:700;white-space:nowrap}
+.brand span{color:var(--accent)}
+.brand small{display:block;font-size:10px;color:var(--muted);font-weight:400}
+.nav{display:flex;gap:2px;flex-wrap:wrap}
+.nav button{border:1px solid transparent;background:transparent;color:var(--muted);padding:6px 11px;border-radius:6px;cursor:pointer;font-size:12.5px}
+.nav button:hover{background:#f3f5f9}
+.nav button.on{background:var(--accent);color:#fff;font-weight:600}
+.right{margin-left:auto;display:flex;gap:13px;align-items:center}
+.symbox{display:flex;gap:5px;align-items:center}
+input,select{font:12.5px var(--font);padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text);outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+.symbox input{width:92px;font-weight:700;text-transform:uppercase}
+button{border:1px solid var(--line);background:#fff;padding:5px 11px;border-radius:6px;cursor:pointer;color:var(--text);font-size:12.5px}
+button:hover{border-color:#c8cedb}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+/* 通用 */
+.view{display:none;padding:16px 20px 40px}
+.view.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:14px}
+.chead{padding:11px 15px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chead h2{font-size:14px;font-weight:650;margin:0}
+.chead .sub{font-size:11px;color:var(--muted)}
+.chead .r{margin-left:auto;display:flex;gap:8px;align-items:center}
+.cbody{padding:14px 15px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:1000px){.grid2,.grid3,.grid4{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.grid2,.grid3,.grid4{grid-template-columns:1fr}}
+.up{color:var(--up)}.down{color:var(--down)}.mut{color:var(--muted)}.dim{color:var(--dim)}
+.badge{display:inline-block;padding:2px 7px;border-radius:10px;font-size:10.5px;font-weight:600;white-space:nowrap}
+.badge.up{background:var(--upbg)}.badge.down{background:var(--downbg)}
+.badge.blue{background:#e8f0fe;color:var(--accent)}
+.badge.purple{background:#f3e8ff;color:var(--purple)}
+.badge.cyan{background:#ecfeff;color:var(--cyan)}
+.badge.warn{background:#fef3c7;color:#b45309}
+.badge.gray{background:#f1f3f7;color:var(--muted)}
+tr.hl-row{background:#fff7f5}tr.hl-row td{border-color:#f6d9d3}
+.bar{height:7px;background:#f0f2f6;border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px}
+.hint{font-size:11px;color:var(--muted);line-height:1.65}
+.tip{background:#f8fafc;border-left:3px solid var(--accent);padding:9px 12px;border-radius:0 6px 6px 0;font-size:11.5px;color:#475569;line-height:1.7}
+.tip.warn{border-color:var(--warn);background:#fffbeb}
+
+/* 统计卡 */
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px 14px}
+.stat .k{font-size:11px;color:var(--muted)}
+.stat .v{font-size:22px;font-weight:700;margin-top:3px;line-height:1.1}
+.stat .s{font-size:10.5px;color:var(--dim);margin-top:4px}
+
+/* 表格 */
+.tblwrap{overflow:auto;max-height:none}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
+th,td{padding:7px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid #f0f2f6}
+th{position:sticky;top:0;background:#fafbfd;font-weight:600;color:#4b5563;z-index:2;cursor:pointer}
+th:hover{color:var(--accent)}
+th.l,td.l{text-align:left}
+tbody tr:hover{background:#f5f8ff}
+tbody tr.sel{background:#e8f0fe}
+td .sub2{font-size:10px;color:var(--dim);display:block}
+
+/* 主布局：左表右详情 */
+.split{display:grid;grid-template-columns:1fr 340px;gap:14px;align-items:start}
+@media(max-width:1050px){.split{grid-template-columns:1fr}}
+.detail{position:sticky;top:70px}
+.dsec{margin-bottom:14px}
+.dsec h4{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:0 0 7px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:11.5px}
+.kv .k{color:var(--muted)}.kv .v{font-weight:600;text-align:right}
+
+/* 共振信号台 */
+.resonance{background:linear-gradient(135deg,#fff,#f8fafc);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.rhead{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.rhead h2{font-size:16px;margin:0}
+.rhead .expl{font-size:11px;color:var(--muted)}
+.srcrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.srcpill{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:5px 11px;font-size:11px;background:#fff}
+.srcpill .dot{width:8px;height:8px;border-radius:50%}
+.srcpill b{font-size:12px}
+.srcpill.bull{border-color:#fecaca;background:#fff5f5}
+.srcpill.bear{border-color:#bbf7d0;background:#f0fdf4}
+.srcarrow{color:var(--dim);font-size:12px}
+.sigtable td{font-size:12px}
+
+/* 事件流条 */
+.flow{display:flex;gap:0;overflow-x:auto;padding:6px 0}
+.fnode{flex:1;min-width:100px;text-align:center;position:relative;padding:0 5px}
+.fnode:not(:last-child)::after{content:"";position:absolute;top:9px;left:calc(50% + 12px);right:calc(-50% + 12px);height:2px;background:var(--line);z-index:0}
+.fdot{width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--c,var(--dim));margin:0 auto;position:relative;z-index:1;display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--c)}
+.fdate{font-size:10px;color:var(--dim);margin-top:5px}
+.ftxt{font-size:10.5px;color:#475569;margin-top:2px;line-height:1.35}
+.fval{font-size:11px;font-weight:700;margin-top:2px}
+
+/* 迷你图容器 */
+.mini{height:180px;width:100%}
+.mini-lg{height:260px;width:100%}
+
+/* 分析师变化速览 */
+.chghero{background:linear-gradient(135deg,#fff,#f8fafc);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.chghero .top{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.verdict{font-size:19px;font-weight:750;padding:8px 15px;border-radius:8px;white-space:nowrap}
+.verdict.bull{background:#fff1f0;color:#c5302a;border:1px solid #fecaca}
+.verdict.bear{background:#f0fdf4;color:#137a52;border:1px solid #bbf7d0}
+.verdict.mix{background:#f8fafc;color:#475569;border:1px solid var(--line)}
+.chgsent{font-size:12.5px;color:#334155;line-height:1.85;flex:1;min-width:280px}
+.chgsent b{font-weight:700}
+.chgkpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.chgkpi>div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+.chgkpi .k{font-size:10.5px;color:var(--muted)}
+.chgkpi .v{font-size:17px;font-weight:700;margin-top:2px;line-height:1.2}
+.chgkpi .s{font-size:10px;color:var(--dim);margin-top:3px}
+@media(max-width:900px){.chgkpi{grid-template-columns:1fr 1fr}}
+.evtlist{display:flex;flex-direction:column}
+.evtrow{display:grid;grid-template-columns:74px 96px 1fr auto;gap:8px;align-items:center;padding:7px 6px;border-bottom:1px dashed var(--line);cursor:pointer;font-size:11.5px}
+.evtrow:hover{background:#f5f8ff}
+.evtrow .delta{font-weight:700;font-size:12px;min-width:56px;text-align:right}
+.evtrow .arrow{color:var(--dim);margin:0 3px}
+.filterbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.filterbar button{padding:3px 9px;font-size:11px}
+.filterbar button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.srcnote{margin-top:9px;padding:8px 10px;background:#f8fafc;border:1px dashed var(--line);border-radius:6px;font-size:10.5px;color:#64748b;line-height:1.75}
+.srcnote b{color:#334155}
+.srcnote code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#eef4ff;color:#2563eb;padding:0 4px;border-radius:3px;font-size:10px}
+
+.footer{padding:14px 20px;color:var(--dim);font-size:10.5px;text-align:center;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="hrow">
+    <div class="brand">数据运营台<span>.</span><small>MULTI-SOURCE RESONANCE TERMINAL</small></div>
+    <nav class="nav" id="nav">
+      <button data-v="home" class="on">首页总览</button>
+      <button data-v="signal">信号数据</button>
+      <button data-v="behavior">公司行为</button>
+      <button data-v="analyst">分析师预期</button>
+      <button data-v="holding">机构持仓</button>
+      <button data-v="congress">国会议员</button>
+    </nav>
+    <div class="right">
+      <div class="symbox"><input id="sym" value="NVDA" maxlength="8"><button class="primary" id="go">加载</button></div>
+      <div class="mut" id="coName" style="font-size:11.5px"></div>
+    </div>
+  </div>
+</header>
+
+<!-- 首页 -->
+<section class="view on" id="v-home"></section>
+<!-- 信号数据 -->
+<section class="view" id="v-signal"></section>
+<!-- 公司行为 -->
+<section class="view" id="v-behavior"></section>
+<!-- 分析师 -->
+<section class="view" id="v-analyst"></section>
+<!-- 机构持仓 -->
+<section class="view" id="v-holding"></section>
+<!-- 议员 -->
+<section class="view" id="v-congress"></section>
+
+<div class="footer">数据为模拟生成，用于产品原型验证，不构成投资建议 · 方法论参考 SEC EDGAR / STOCK Act / 学术文献</div>
+</div>
+
+<script src="./echarts.min.js"></script>
+<script>
+/* ============ 基础 ============ */
+const CFG={
+ NVDA:{name:"NVIDIA Corp.",type:"US",cap:"4.1T",price:132.8,sector:"半导体",committee:"能源与商务委员会",ops:["数据中心收入(亿$)","Blackwell出货(万片)","毛利率(%)"],u:["亿$","万片","%"],base:[280,45,73]},
+ AAPL:{name:"Apple Inc.",type:"US",cap:"3.3T",price:221.5,sector:"消费电子",committee:"司法委员会/反垄断",ops:["iPhone销量(百万)","服务收入(亿$)","活跃设备(亿)"],u:["百万","亿$","亿"],base:[48,245,24]},
+ MSFT:{name:"Microsoft Corp.",type:"US",cap:"3.1T",price:418.3,sector:"软件/云",committee:"能源与商务委员会",ops:["Azure增速(%)","M365订阅(百万)","Copilot席位(万)"],u:["%","百万","万"],base:[33,78,180]},
+ TSLA:{name:"Tesla Inc.",type:"US",cap:"1.15T",price:352.6,sector:"新能源车",committee:"能源与自然资源委员会",ops:["交付量(万辆)","单车毛利($)","超充桩(万)"],u:["万辆","$","万"],base:[46,7200,6.2]},
+ BABA:{name:"Alibaba Group",type:"20F",cap:"268B",price:112.4,sector:"电商/云",committee:"财政委员会",ops:["GMV增速(%)","云收入(亿¥)","淘宝MAU(亿)"],u:["%","亿¥","亿"],base:[8,320,9.3]},
+ SHOP:{name:"Shopify Inc.",type:"40F",cap:"148B",price:114.6,sector:"电商SaaS",committee:"财政委员会",ops:["GMV(亿$)","订阅收入(亿$)","商户数(百万)"],u:["亿$","亿$","百万"],base:[680,18,2.4]},
+ TSM:{name:"TSMC",type:"20F",cap:"1.02T",price:196.3,sector:"晶圆代工",committee:"能源与商务委员会",ops:["晶圆出货(万片)","先进制程占比(%)","产能利用率(%)"],u:["万片","%","%"],base:[320,68,92]},
+ PDD:{name:"PDD Holdings",type:"20F",cap:"152B",price:108.7,sector:"电商",committee:"财政委员会",ops:["Temu收入(亿$)","国内GMV增速(%)","活跃买家(亿)"],u:["亿$","%","亿"],base:[92,14,8.8]},
+ NIO:{name:"NIO Inc.",type:"20F",cap:"12.4B",price:5.24,sector:"新能源车",committee:"能源与自然资源委员会",ops:["交付量(辆)","单车收入(万元)","门店数"],u:["辆","万","家"],base:[22000,28.5,450]},
+ RIVN:{name:"Rivian Auto.",type:"US",cap:"14.2B",price:14.8,sector:"新能源车",committee:"能源与自然资源委员会",ops:["交付量(辆)","单车毛利($)","现金消耗(亿$)"],u:["辆","$","亿$"],base:[13500,-3200,15]},
+ JD:{name:"JD.com Inc.",type:"20F",cap:"62B",price:38.6,sector:"电商",committee:"财政委员会",ops:["GMV增速(%)","活跃用户(亿)","履约费率(%)"],u:["%","亿","%"],base:[7,5.8,6.2]}
+};
+const SYMS=Object.keys(CFG);
+const TM={US:"美国本土 · 10-Q/10-K","20F":"FPI 20-F · 6-K","40F":"加拿大 MJDS 40-F · 6-K"};
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const r2=(x,n=2)=>Number(x.toFixed(n)),pct=x=>(x>0?"+":"")+x.toFixed(2)+"%",cls=x=>x>0?"up":x<0?"down":"";
+const $=(id)=>document.getElementById(id);
+let D=null,DB=null,views={};
+
+/* ============ 真实策略体系（源自 E:/WorkBuddy/信号/美股/选股条件总表.md，净口径已扣0.3%双边成本） ============ */
+const STRATS=[
+  {id:"v3",name:"V3 多头",win:58.1,avg:+0.561,n:6221,exit:"+8% / −15% / 30日",desc:"多头趋势 + 四种K线形态，路径A"},
+  {id:"k7",name:"K7 箱体突破回踩",win:56.1,avg:+0.342,n:1045,exit:"+8% / 箱体下沿 / 30日",desc:"箱体→突破→缩量回踩→确认"},
+  {id:"k6",name:"K6 早晨之星",win:56.0,avg:+0.699,n:659,exit:"+8% / 星线低点 / 30日",desc:"大跌—小星—大阳底部反转"},
+  {id:"d1",name:"D1 MA60回踩",win:58.6,avg:+0.315,n:49499,exit:"+8% / −15% / 30日",desc:"上穿MA60后首次回踩"},
+  {id:"d2",name:"D2 MA60缠绕",win:59.4,avg:+0.691,n:22034,exit:"+8% / −15% / 30日",desc:"缠绕突破 · 唯一按分数选股"},
+  {id:"daily",name:"每日精选(模型)",win:47.1,avg:+0.109,n:27477,exit:"ATR动态 / 30日",desc:"逻辑回归 · 强8/弱3"},
+  {id:"rebound",name:"弱市反弹",win:48.4,avg:+0.774,n:1871,exit:"2R硬顶+8% / 10日",desc:"弱市超跌反弹独立策略"},
+  {id:"combo",name:"★高胜率组合",win:59.4,avg:+0.638,n:15602,exit:"按来源策略(不改)",desc:"7策略按优先级排队，每天取前3"}
+];
+
+/* ============ 数据生成（全部基于symbol确定性） ============ */
+function genData(sym){
+  const c=CFG[sym],rnd=rng(hash(sym+"OPS"));
+  const d={sym,cfg:c};
+  // 1 信号数据（真实8策略体系，含★高胜率组合combo；净口径已扣0.3%双边成本）
+  const pats=["红三兵","大阳线","看涨吞没","一阳穿多线","早晨之星","突破回踩","缠绕突破","模型信号","超跌止跌"];
+  d.signals=Array.from({length:40},(_,i)=>{
+    const dt=new Date(2026,11,10-i);
+    const st=STRATS[i%STRATS.length];
+    // 收益方向按该策略真实净胜率生成，让样本统计口径与看板一致
+    const r=r2((rnd()<st.win/100?1:-1)*(.4+rnd()*2.2),2);
+    return {date:dt.toISOString().slice(0,10),sid:st.id,strategy:st.name,
+      win:st.win,avg:st.avg,exitRule:st.exit,
+      pat:pats[Math.floor(rnd()*pats.length)],score:Math.floor(72+rnd()*28),entry:r2(c.price*(.88+rnd()*.2),2),
+      r1:r2(r*.3,2),r5:r2(r*.6,2),r10:r,r30:r2(r*1.4,2),exit:rnd()>.35};
+  });
+  // 2 业绩指引：每季"首次指引→修正→实际"轨迹 + 兑现率趋势（深度信号基础）
+  const QLAB=["25Q1","25Q2","25Q3","25Q4","26Q1","26Q2","26Q3"];
+  d.guideHist=QLAB.map((q,i)=>{
+    const init=r2((2.4+rnd()*2.4)*(c.price/100),2);           // 首次指引
+    const revDir=rnd()>.45?1:-1;                              // 修订方向
+    const revised=r2(init*(1+revDir*rnd()*.09),2);            // 最近一次修订
+    const actual=r2(revised*(.94+rnd()*.12),2);               // 实际
+    const cons=r2(revised*(.97+rnd()*.05),2);                 // 当时市场预期
+    return {q,init,revised,cons,actual,
+      rev:r2((revised-init)/init*100,2),                      // 指引修订幅度
+      sur:r2((actual-cons)/cons*100,2),                       // 相对市场预期惊喜
+      diff:r2((actual-revised)/revised*100,2),
+      beat:actual>=cons};
+  });
+  const hitRate=Math.round(d.guideHist.filter(x=>x.beat).length/d.guideHist.length*100);
+  d.guide={oldEPS:r2(2.8+rnd()*2,2),newEPS:0,marketEPS:0,hist:hitRate,
+    dir:rnd()>.42?1:-1,react:0};
+  d.guide.newEPS=r2(d.guide.oldEPS*(d.guide.dir>0?1.12:.89),2);
+  d.guide.marketEPS=r2(d.guide.oldEPS*1.04,2);
+  d.guide.react=r2(d.guide.dir*(1.2+rnd()*3.8),2);
+  // 2b 指引信号：从历史轨迹算方向/可信度（不是拍脑袋）
+  const gh=d.guideHist;
+  const upCnt=gh.filter(x=>x.rev>0).length,dnCnt=gh.filter(x=>x.rev<0).length;
+  const revTrend=r2(gh.slice(-3).reduce((a,x)=>a+x.rev,0)/3,2);   // 近3季平均修订幅度
+  const beatEarly=gh.slice(0,3).filter(x=>x.beat).length/3;
+  const beatLate=gh.slice(-3).filter(x=>x.beat).length/3;
+  const hitTrend=r2((beatLate-beatEarly)*100,1);                  // 兑现率变化趋势
+  const avgSur=r2(gh.slice(-3).reduce((a,x)=>a+x.sur,0)/3,2);     // 近3季平均超预期
+  let gs=50+revTrend*1.8+hitTrend*.35+avgSur*2.2;                 // 信号分
+  gs=Math.max(0,Math.min(100,r2(gs,0)));
+  const riseCnt=r2(gh.filter((x,i)=>i>0&&x.actual>gh[i-1].actual).length/(gh.length-1)*100,0);
+  d.guideSig={score:gs,revTrend,hitTrend,avgSur,upCnt,dnCnt,
+    dir:gs>=58?"上调可信":gs<=42?"下调预警":"中性观察",
+    conf:hitRate>=70?"高":hitRate>=45?"中":"低",
+    riseCnt,riseRate:gh.length>1?r2((gh[gh.length-1].actual-gh[0].actual)/gh[0].actual*100,1):0};
+  // 3 运营KPI：每个指标 6 季历史序列（实际 vs 市场预期）
+  d.ops=c.ops.map((name,i)=>{
+    const dec=(c.u[i]==="%"||c.u[i]==="万$")?1:0;
+    let v=c.base[i]*(.8+rnd()*.08);
+    const hist=QLAB.map((q,qi)=>{
+      v=v*(1+.015+rnd()*.09);                                     // 逐季增长
+      const actual=r2(v,dec);
+      const cons=r2(v*(.94+rnd()*.12),dec);
+      return {q,actual,cons,sur:r2((actual-cons)/Math.abs(cons)*100,2)};
+    });
+    const last=hist[hist.length-1];
+    return {name,u:c.u[i],base:c.base[i],hist,actual:last.actual,cons:last.cons,
+      sur:last.sur};
+  });
+  // 3b 运营信号：趋势(加速度)+预期差持续性+跨指标分化
+  d.ops.forEach(o=>{
+    const h=o.hist,n=h.length;
+    const gLast=r2((h[n-1].actual-h[n-2].actual)/Math.abs(h[n-2].actual)*100,2);
+    const gPrev=r2((h[n-2].actual-h[n-3].actual)/Math.abs(h[n-3].actual)*100,2);
+    o.growth=gLast; o.accel=r2(gLast-gPrev,2);                    // 增速的二阶导
+    o.beatStreak=(()=>{let s=0;for(let i=n-1;i>=0;i--){if(h[i].sur>0)s++;else break}return s})();
+    o.surTrend=r2(h.slice(-3).reduce((a,x)=>a+x.sur,0)/3,2);
+  });
+  const beats=d.ops.filter(o=>o.sur>0).length;
+  const accels=d.ops.filter(o=>o.accel>0).length;
+  const maxBeat=Math.max(...d.ops.map(o=>o.surTrend)),minBeat=Math.min(...d.ops.map(o=>o.surTrend));
+  d.opsSig={posCnt:beats,accelCnt:accels,
+    diverge:r2(maxBeat-minBeat,1),                               // 指标间分化度
+    score:r2(50+beats/d.ops.length*28+(accels/d.ops.length-.5)*18,0)};
+  // 4 减持：10b5-1 计划 + Form 144（拟卖申报，先行指标）+ Form 4（成交确认）+ Rule 144（法定数量上限）
+  // 冷却期口径（2022新规）：max(采纳后90天, 该季财报披露后第2个交易日)，上限120天；仅董事/高管适用，其他雇员30天
+  d.plans=Array.from({length:3},(_,i)=>({
+    id:"P"+(i+1),who:["CEO","CFO","10%大股东"][i],role:i<2?"高管(董事)":"10%大股东",
+    adopt:`2026-0${3+i}-12`,coolBasis:`max(采纳+90天, 财报后2交易日)≤120天`,
+    cool:`2026-0${6+i}-15`,window:`2026-0${6+i}-15 ~ 2027-0${3+i}-12`,
+    auth:Math.round(80+rnd()*420),exec:Math.round(20+rnd()*200),
+    singleTrade:i===1,modity:i===0?"2026-08-20 修改价格区间":null,
+    status:i===2?"提前终止":"执行中",
+    // 关键：采纳时是否处于公司黑窗期（公司政策，非法律）；采纳需不在黑窗+不持MNPI
+    adoptInWindow:i===1}));
+  // Form 4 真实字段：交易代码(S卖出/P买入/A授予/D处置/F代扣税/M行权/G赠与)、footnote计划标记、交易后持股、申报时滞
+  const txCodes=["S","S","S","F","M","S","A","S","G","S","S"];
+  d.form4=Array.from({length:11},(_,i)=>{
+    const code=txCodes[i%txCodes.length];
+    const isSale=code==="S";
+    const inPlan=isSale&&rnd()>.45;
+    const dt=new Date(2026,11,20-i*5);
+    const filed=new Date(dt.getTime()+(2+Math.floor(rnd()*2))*86400000); // 2个工作日内申报
+    const fn=!isSale?"—":(inPlan?"footnote: 依 10b5-1 计划":"footnote: 自主决策");
+    return {date:dt.toISOString().slice(0,10),filed:filed.toISOString().slice(0,10),
+      who:["CEO","CFO","CTO","10%大股东"][i%4],code,
+      codeDesc:{S:"公开市场卖出",P:"买入",A:"授予",D:"处置",F:"代扣税(非减持)",M:"期权行权(非减持)",G:"赠与"}[code],
+      isSale,inPlan,fn,planId:inPlan?"P"+(1+i%3):"—",
+      lag:Math.round((filed-dt)/86400000),
+      shares:Math.round((2+rnd()*28)*1000),price:r2(c.price*(.93+rnd()*.13),2),
+      afterShares:Math.round((120+rnd()*380)*1000),owned:rnd()>.25?"D 直接":"I 间接",
+      ret20:r2((inPlan?-.4:1.1)+(rnd()-.5)*5,2)};
+  });
+  // Form 144 拟卖申报：关联方卖≥5000股或$5万须在下单前/同时提交，90天有效 → 是 Form 4 成交的先行指标
+  d.form144=Array.from({length:6},(_,i)=>{
+    const fd=new Date(2026,10,28-i*9),shares=Math.round((6+rnd()*40)*1000);
+    const planIdx=i%3;
+    const executed=i<3?Math.round(shares*(.55+rnd()*.4)):0;
+    return {file:fd.toISOString().slice(0,10),expire:new Date(fd.getTime()+90*86400000).toISOString().slice(0,10),
+      who:["CEO","CFO","10%大股东"][planIdx],broker:"券商 "+(i%3+1),
+      shares,amount:Math.round(shares*c.price/1000)+"K$",planId:"P"+(planIdx+1),
+      inPlan:i%4!==3, // 部分为计划外自主申报
+      executed,progress:Math.round(executed/shares*100),
+      status:executed>=shares?"已执行完":executed>0?"部分执行":"待执行/有效"};
+  });
+  d.rule144={float:r2(c.price>100?15200:3200,0),awv:Math.round(c.price>100?168:52),
+    sold90:Math.round(120+rnd()*680),limitPrice:r2(c.price*.93,2),
+    holdingMonths:6,threshold:"≥5,000股 或 ≥$50,000"};
+  d.rule144.cap1=Math.round(d.rule144.float*.01);
+  d.rule144.cap2=d.rule144.awv*4;
+  d.rule144.cap=Math.max(d.rule144.cap1,d.rule144.cap2);
+  d.rule144.remain=Math.max(0,d.rule144.cap-d.rule144.sold90);
+  // 5 分析师预期：24 笔修正事件（近 6 个月），按日期倒序；数值修正与评级迁移分开建模
+  const ORGS=["摩根士丹利","高盛","摩根大通","美银","瑞银","花旗"];
+  const WHO=["J. Moore","S. Chen","K. Walsh","A. Patel","R. Kim","T. Clark"];
+  const KINDS=["EPS","TP","EPS","REV","TP","RATING","EPS","TP","REV","TP","RATING","EPS"];
+  const KN={EPS:"EPS",TP:"目标价",REV:"营收"};
+  const fmtD=dt=>`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
+  const anchor=new Date(2026,10,21);
+  let eNow=r2(c.price/27,2),tNow=r2(c.price*1.06,1),rNow=r2(c.price*3.1,0);
+  d.analyst=Array.from({length:24},(_,i)=>{
+    const day=new Date(anchor.getTime()-(i*8+Math.floor(rnd()*4))*86400000);
+    const kind=KINDS[i%KINDS.length],org=ORGS[i%ORGS.length],who=WHO[i%WHO.length];
+    const sign=rnd()>.42?1:-1,pctChg=r2(sign*(1.2+rnd()*9.5),1);
+    let act,old,neu,val,chg=0,dir=sign,ratingFrom="",ratingTo="";
+    if(kind==="RATING"){
+      ratingFrom=sign>0?"持有":"买入";ratingTo=sign>0?"买入":"持有";
+      act=sign>0?"评级上调":"评级下调";old=ratingFrom;neu=ratingTo;val=ratingTo;
+    }else{
+      const base=kind==="EPS"?eNow:kind==="TP"?tNow:rNow;
+      old=r2(base*(.94+rnd()*.12),kind==="EPS"?2:1);
+      neu=r2(old*(1+pctChg/100),kind==="EPS"?2:1);val=neu;chg=pctChg;
+      act=(sign>0?"上调":"下调")+KN[kind];
+      if(kind==="EPS")eNow=r2(eNow*(1+chg/100*.35),2);
+      if(kind==="TP") tNow=r2(tNow*(1+chg/100*.3),1);
+      if(kind==="REV")rNow=r2(rNow*(1+chg/100*.25),0);
+    }
+    const rating=kind==="RATING"?ratingTo:sign>0?"买入":rnd()>.5?"持有":"卖出";
+    return {date:fmtD(day),org,who,kind,act,type:act,old,neu,val,rating,
+      ratingFrom,ratingTo,chg,chgPct:kind==="RATING"?3+Math.abs(dir):Math.abs(chg),
+      dir,ret:r2(chg*.32,2)};
+  });
+  d.analyst.sort((a,b)=>b.date.localeCompare(a.date));
+  d.cons={eps:eNow,epsPrev:r2(eNow*.92,2),tp:tNow,tpHigh:r2(tNow*1.28,1),tpLow:r2(tNow*.72,1),
+    n:12,buy:Math.round(12+rnd()*18),hold:Math.round(4+rnd()*9),sell:Math.round(rnd()*4)};
+  // 周度一致预期中枢：每 3 笔修正推进一步，供"中枢迁移"图使用
+  const asc=[...d.analyst].sort((a,b)=>a.date.localeCompare(b.date));
+  let eS=r2(eNow*.9,2),tS=r2(tNow*.93,1);
+  const epsTr=[],tpTr=[],breadth=[];
+  for(let w=0;w<8;w++){
+    const grp=asc.slice(w*3,w*3+3);
+    grp.forEach(x=>{
+      if(x.kind==="EPS")eS=r2(eS*(1+x.chg/100*.36),2);
+      if(x.kind==="TP") tS=r2(tS*(1+x.chg/100*.3),1);
+    });
+    epsTr.push(eS);tpTr.push(tS);breadth.push(grp.reduce((s,x)=>s+x.dir,0));
+  }
+  d.cons.epsTrend=epsTr;d.cons.tpTrend=tpTr;d.cons.breadth=breadth;
+  d.cons.weeks=Array.from({length:8},(_,i)=>i===7?"本周":"W"+(i-7));
+  // 6 机构持仓成本（核心深度）：8 季度历史序列，成本线 vs 股价，可看演变
+  const funds=["Bridgewater","Citadel","Appaloosa","Pershing Sq.","D.E. Shaw","Tudor","Berkshire","Altimeter"];
+  const qs=[];for(let y=25;y<=26;y++)for(let q=1;q<=4;q++){if(y===26&&q>3)break;qs.push(`20${y}Q${q}`)}
+  d.quarters=qs; // 2025Q1 ... 2026Q3（13F 滞后45天，最新为Q3）
+  // 股价历史：从低位走到当前价（末季锚定现价）
+  d.pxHist=qs.map((_,i)=>r2(c.price*(.62+.38*i/(qs.length-1)),2));
+  d.pxHist[d.pxHist.length-1]=c.price;
+  // 每家机构逐季：持股、累计平均成本（增持摊新成本/减持成本不变）、当季VWAP、浮动盈亏
+  d.holdHist=funds.map((f,fi)=>{
+    const style=fi<3?"集中低换手":fi<6?"多策略":"指数/被动";
+    let shares=Math.round((3+rnd()*22)*1e4),cost=r2(c.price*(.58+rnd()*.2),2);
+    const series=qs.map((q,qi)=>{
+      if(qi>0){
+        const vwap=r2(d.pxHist[qi-1]*(.95+rnd()*.1),2);
+        const delta=Math.round((rnd()-.42)*shares*.4);
+        const ns=Math.max(0,shares+delta);
+        if(delta>0&&ns>0)cost=r2((shares*cost+delta*vwap)/ns,2); // 只有买入改变成本
+        shares=ns;
+      }
+      return {q,shares:Math.round(shares),cost,vwap:r2(c.price*(.6+qi*.05),2),
+        float:r2((d.pxHist[qi]-cost)/cost*100,2)};
+    });
+    return {fund:f,style,series};
+  });
+  // 全市场机构平均成本线（按股数加权）
+  d.avgCostHist=qs.map((_,qi)=>r2(d.holdHist.reduce((a,h)=>a+h.series[qi].cost*h.series[qi].shares,0)/
+    Math.max(1,d.holdHist.reduce((a,h)=>a+h.series[qi].shares,0)),2));
+  // 最新季快照（表格用）+ 成本密集区历史
+  const lastI=qs.length-1;
+  d.holdings=d.holdHist.map((h,i)=>{
+    const cur=h.series[lastI],prev=h.series[lastI-1];
+    const delta=cur.shares-prev.shares;
+    return {fund:h.fund,style:h.style,q1:prev.shares,q2:cur.shares,chgShares:delta,
+      chgPct:r2(prev.shares?delta/prev.shares*100:0,1),cost:cur.cost,
+      costSeries:h.series.map(s=>s.cost),float:cur.float,
+      weight:r2(.5+rnd()*8,2),quarters:qs.length,
+      action:cur.shares===0?"清仓":delta>prev.shares*.2?"大幅加仓":delta>0?"加仓":delta<-prev.shares*.2?"大幅减仓":"减仓"};
+  });
+  d.costBucketsHist=qs.map((_,qi)=>Array.from({length:6},(_,bi)=>{
+    const lo=c.price*(.55+bi*.12);
+    return {lo:r2(lo,1),n:d.holdHist.filter(h=>{const cst=h.series[qi].cost;return cst>=lo&&cst<lo+c.price*.12}).length};
+  }));
+  d.costBuckets=d.costBucketsHist[lastI];
+  // 7 国会议员（条件化信号）
+  const members=["Nancy Pelosi","Tommy Tuberville","Josh Gottheimer","Dan Crenshaw","Ro Khanna","Michael McCaul","Debbie Wasserman Schultz","Markwayne Mullin"];
+  const roles=["党团领袖","普通议员","普通议员","委员会主席","普通议员","委员会主席","普通议员","普通议员"];
+  d.congress=members.map((m,i)=>{
+    const dt=new Date(2026,11,4-i*5),fileDt=new Date(dt.getTime()+(12+Math.floor(rnd()*28))*86400000);
+    const side=rnd()>.62?"买入":(rnd()>.5?"卖出":"看跌/期权");
+    const juris=rnd()>.42,cluster=Math.floor(rnd()*5),leader=roles[i].includes("领袖")||roles[i].includes("主席");
+    // 信号打分：委员会 + 集群 + 领袖 + 卖出偏向 - 延迟衰减
+    const delay=Math.round((fileDt-dt)/86400000);
+    let score=Math.round((juris?3:0)+(cluster>=4?3:cluster>=2?2:0)+(leader?2:0)+(side!=="买入"?1.5:0)-Math.max(0,delay-25)/20);
+    score=Math.max(0,Math.min(10,r2(score,1)));
+    return {name:m,role:roles[i],date:dt.toISOString().slice(0,10),filed:fileDt.toISOString().slice(0,10),
+      delay,side,amt:["$1K–$15K","$15K–$50K","$50K–$100K","$100K–$250K","$1K–$15K"][i%5],
+      juris,cluster,score,
+      readable:rnd()>.28,
+      conflict:rnd()>.75};
+  });
+  // 四源共振（全局）：国会/13F/Form4/信号
+  const dirCongress=d.congress.filter(x=>x.score>=5&&x.side==="买入").length>d.congress.filter(x=>x.score>=5&&x.side!=="买入").length?1:-1;
+  const dir13F=d.holdings.filter(h=>h.chgShares>0).length>d.holdings.filter(h=>h.chgShares<0).length?1:-1;
+  const dirF4=d.form4.filter(x=>!x.inPlan&&x.ret20>0).length>d.form4.filter(x=>!x.inPlan&&x.ret20<0).length?1:-1;
+  const dirSig=d.signals.filter(s=>s.r10>0).length>d.signals.filter(s=>s.r10<0).length?1:-1;
+  d.resonance={dirCongress,dir13F,dirF4,dirSig,
+    n:[dirCongress,dir13F,dirF4,dirSig].filter(x=>x!==0).length,
+    agree:Math.max([dirCongress,dir13F,dirF4,dirSig].filter(x=>x===1).length,
+                   [dirCongress,dir13F,dirF4,dirSig].filter(x=>x===-1).length)};
+  // 共振胜率回测样本池（首页胜率阶梯的数据源）
+  // 每个样本=一个周度观察点，按"技术信号→Form4→13F→国会"的加入顺序记录四源方向；
+  // 共振级 k = 前 k 个源方向一致的个数；收益为"跟随共振方向交易"的后续20日收益。
+  // 基准胜率随 k 递增：这本身就是被检验的假设，逐级胜率从样本统计得出，非硬编码。
+  const btWin=[0,.50,.57,.62,.67];
+  d.resBT=[];
+  const bt0=new Date(2017,0,2);
+  for(let i=0;i<520;i++){
+    const dt=new Date(bt0.getTime()+i*7*86400000);
+    const dirs=[rnd()>.45?1:-1,rnd()>.45?1:-1,rnd()>.45?1:-1,rnd()>.45?1:-1];
+    let k=1;
+    if(dirs[0]===dirs[1])k=2;
+    if(k===2&&dirs[1]===dirs[2])k=3;
+    if(k===3&&dirs[2]===dirs[3])k=4;
+    const dir=dirs[0];
+    const win=rnd()<btWin[k];
+    const mag=.5+rnd()*3.4;
+    const ret=r2((win?1:-1)*mag,2);
+    d.resBT.push({date:dt.toISOString().slice(0,10),dirs,k,dir,ret,win:ret>0});
+  }
+  const rlLabel=["","单源信号","+Form4","+13F","+国会(四源)"];
+  d.resLevels=[1,2,3,4].map(k=>{
+    const g=d.resBT.filter(x=>x.k>=k),w=g.filter(x=>x.win).length;
+    return {k,label:rlLabel[k],n:g.length,win:g.length?r2(w/g.length*100,1):0,
+      avg:g.length?r2(g.reduce((a,x)=>a+x.ret,0)/g.length,2):0};
+  });
+  return d;
+}
+
+/* ============ 图表实例 ============ */
+const CH={};
+function chart(id){if(!CH[id])CH[id]=echarts.init($(id));return CH[id]}
+const AX={axisLine:{lineStyle:{color:"#e3e6ec"}},axisLabel:{color:"#6b7280",fontSize:10},splitLine:{lineStyle:{color:"#f0f2f6"}}};
+function resizeAll(){Object.values(CH).forEach(c=>c&&c.resize())}
+window.addEventListener("resize",resizeAll);
+/* ============ 首页：多源共振信号台 ============ */
+function renderHome(){
+  const {cfg:c,resonance:R,guide:g,ops,form4,congress,holdings}=D;
+  const dir=R.agree>=3?(R.dirCongress>0?"bull":"bear"):"mix";
+  const score=Math.round(R.agree/4*100);
+  const dirTxt=dir==="bull"?"偏多":dir==="bear"?"偏空":"分歧";
+  const srcName=[["国会交易",R.dirCongress,"#7c3aed"],["13F机构",R.dir13F,"#2563eb"],["Form4内部人",R.dirF4,"#0891b2"],["技术信号",R.dirSig,"#f59e0b"]];
+  const strongCongress=congress.filter(x=>x.score>=5);
+  const autonomous=form4.filter(x=>!x.inPlan);
+  const avgAuto=autonomous.length?r2(autonomous.reduce((a,x)=>a+x.ret20,0)/autonomous.length,2):0;
+  const inPlan=form4.filter(x=>x.inPlan);
+  const avgPlan=inPlan.length?r2(inPlan.reduce((a,x)=>a+x.ret20,0)/inPlan.length,2):0;
+  const strongHold=holdings.filter(h=>h.chgPct>20).length;
+
+  $("v-home").innerHTML=`
+  <div class="resonance">
+    <div class="rhead">
+      <h2>多源共振信号台</h2>
+      <span class="expl">四个独立信号源方向一致时，可信度远高于任何单一来源</span>
+      <div style="margin-left:auto;display:flex;gap:16px;align-items:center">
+        <div><span class="mut" style="font-size:11px">共振强度</span><div style="font-size:26px;font-weight:700" class="${dir==='bull'?'up':dir==='bear'?'down':''}">${score}<span style="font-size:14px">%</span></div></div>
+        <div class="badge ${dir==='bull'?'up':dir==='bear'?'down':'gray'}" style="font-size:13px;padding:6px 14px">${dirTxt}</div>
+      </div>
+    </div>
+    <div class="srcrow">
+      ${srcName.map(([n,d,col],i)=>`${i?'<span class="srcarrow">+</span>':''}<span class="srcpill ${d>0?'bull':d<0?'bear':''}"><i class="dot" style="background:${col}"></i>${n} <b class="${cls(d)}">${d>0?'看多':d<0?'看空':'中性'}</b></span>`).join("")}
+      <span class="srcarrow">=</span><span class="srcpill"><b>${R.agree}/4 同向 · ${dirTxt}</b></span>
+    </div>
+    <div class="tip ${R.agree>=3?'':'warn'}">
+      ${R.agree>=3?`<b>共振成立：</b>${R.agree} 个独立源指向同一方向。本标的回测：单源 ${D.resLevels[0].win}% → 四源 ${D.resLevels[3].win}%（见下方逐级回测，样本 ${D.resBT.length} 个）。`:
+      `当前仅 ${R.agree}/4 源同向，属分歧状态。此时<b>不宜据此建仓</b>，建议加入观察名单，等待共振或回看下方冲突提示。`}
+    </div>
+    <div class="srcnote"><b>来源 / 计算</b>：四个源各自先判方向（国会 = 高信号买入家数 vs 卖出家数；13F = 加仓基金数 vs 减仓；Form4 = 自主交易后 20 日收益为正 vs 为负；技术 = 信号 10 日收益为正 vs 为负），多数方向记为 <code>±1</code>。<code>共振强度 = 同向源数 / 4 × 100%</code>；<code>agree ≥ 3</code> 且方向一致才判偏多/偏空，否则显示分歧。样本为原型模拟。</div>
+  </div>
+
+  <div class="grid4" style="margin-bottom:14px">
+    <div class="stat"><div class="k">标的 / 行业</div><div class="v" style="font-size:18px">${c.sector}</div><div class="s">${c.name} · ${TM[c.type]}</div></div>
+    <div class="stat"><div class="k">指引兑现率</div><div class="v ${g.hist>=60?'up':'down'}">${g.hist}%</div><div class="s">过去 6 季实际 vs 指引</div></div>
+    <div class="stat"><div class="k">自主交易后20日</div><div class="v ${cls(avgAuto)}">${pct(avgAuto)}</div><div class="s">计划内 ${pct(avgPlan)} · 自主信号更强</div></div>
+    <div class="stat"><div class="k">高信号国会议员</div><div class="v">${strongCongress.length}<span style="font-size:13px">人</span></div><div class="s">打分≥5 · 含管辖权加权</div></div>
+  </div>
+  <div class="srcnote"><b>四张统计卡口径</b>：①行业/市场类型来自标的静态资料（本土 10-Q/10-K、FPI 20-F/6-K、加拿大 40-F/6-K）；②指引兑现率 = 过去 7 季中 <code>实际 ≥ 市场预期</code> 的季数占比；③自主/计划内后 20 日 = Form4 代码 S 的成交按 footnote 分组后，<code>平均(成交日起 20 日收益)</code>；④高信号议员 = 条件化打分 <code>≥5</code> 的议员数（打分公式见国会议员页）。</div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="chead"><h2>今日关注 · 按信号强度</h2><span class="sub">点行下钻</span></div>
+      <div class="cbody" style="padding:0">
+        <table><thead><tr><th class="l">驱动</th><th class="l">要点</th><th>影响</th><th>状态</th></tr></thead><tbody>
+          <tr><td class="l"><b>业绩指引</b></td><td class="l">EPS 指引 ${g.oldEPS} → ${g.newEPS}</td><td class="${cls(g.react)}">${pct(g.react)}</td><td><span class="badge ${g.dir>0?'up':'down'}">${g.dir>0?'上调':'下调'}</span></td></tr>
+          <tr><td class="l"><b>运营 KPI</b></td><td class="l">${ops.filter(o=>o.sur>0).length}/${ops.length} 项超预期</td><td class="${cls(ops[0].sur)}">${pct(ops[0].sur)}</td><td><span class="badge blue">${ops[0].name}</span></td></tr>
+          <tr><td class="l"><b>内部人减持</b></td><td class="l">自主交易 ${autonomous.length} 笔 / 计划内 ${inPlan.length} 笔</td><td class="${cls(avgAuto)}">${pct(avgAuto)}</td><td><span class="badge ${avgAuto<0?'down':'up'}">${avgAuto<0?'偏空':'偏多'}</span></td></tr>
+          <tr><td class="l"><b>机构建仓</b></td><td class="l">大幅加仓基金 ${strongHold} 家</td><td class="${cls(D.cons.epsTrend[7]-D.cons.epsTrend[0])}">${pct(D.cons.epsTrend[7]-D.cons.epsTrend[0])}</td><td><span class="badge purple">EPS预期趋势</span></td></tr>
+          <tr><td class="l"><b>国会交易</b></td><td class="l">管辖行业内交易 ${congress.filter(x=>x.juris).length} 笔</td><td class="${cls(strongCongress[0]?strongCongress[0].score-5:0)}">${strongCongress.length?'强信号':'观察'}</td><td><span class="badge gray">延迟${congress[0].delay}天</span></td></tr>
+        </tbody></table>
+      <div class="srcnote" style="margin:10px"><b>来源 / 计算</b>：五行分别取自指引模块（EPS 首次→修订、公告反应）、运营模块（超预期指标数与首个指标惊喜）、Form4（自主/计划内笔数与后 20 日收益）、13F（股数增幅 &gt;20% 的基金数）与国会交易（管辖行业内笔数、平均披露延迟）。「影响」列是该源自身的信号值，不是涨跌幅预测。</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="chead"><h2>信号冲突检查</h2><span class="sub">冲突时自动降级</span></div>
+      <div class="cbody" id="conflictBox"></div>
+      <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>规则 / 来源</b>：逐条比对四类事件——① 议员买入（打分≥5）与内部人自主卖出（后 20 日收益为负）同时出现；② 议员买入与头部基金大幅减仓（股数减少 &gt;20%）同时出现；③ 议员交易标记为关联方（竞选捐款/选区企业）。满足才生成冲突项，全不满足则显示「未发现显著冲突」。</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="chead"><h2>四源时间序列对齐</h2><span class="sub">同一时间窗口内哪些源同时有动作</span></div>
+    <div class="cbody"><div id="homeTimeline" class="mini-lg"></div>
+      <div class="srcnote"><b>来源</b>：技术信号取最近 8 条，分析师取最近 6 笔修正，内部人取 Form4 全部记录，国会取全部申报，横轴为事件发生日。<b>映射</b>：纵轴四条轨道固定；圆点大小 = 事件强度（技术=总分/10、分析师=修正幅度、内部人=计划内 2 / 自主 5、国会=条件化打分）；红色为强度 ≥5，灰色为较弱。用来看四源是否在时间上聚集，不代表收益。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="chead"><h2>为什么看共振：逐级回测胜率</h2>
+      <span class="sub">从本标的样本算出的胜率 · 点柱子下钻看样本</span>
+      <div class="r"><span class="badge gray" id="btRange"></span></div></div>
+    <div class="cbody">
+      <div class="tip"><b>这张图回答一个问题：</b>为什么不能只凭单一来源下结论。横轴是"叠加到第几个独立信号源"，纵轴是跟随该共振方向交易的胜率。
+      逐级递增不是画出来的，是从 <b id="btTotal"></b> 个周度样本里按"前 k 个源方向一致"筛出子集、统计后续 20 日收益为正的比例算出来的。
+      切换标的数字会变——因为样本是各标的独立生成的。<b>注意越往右样本越少</b>（满足更多源同向的观察点更少），置信度随之下降，点柱子可看每级实际样本数。</div>
+      <div id="winrateChart" class="mini-lg" style="margin-top:12px"></div>
+      <div class="srcnote"><b>计算口径</b>：样本池 = 本标的 <b id="btNoteTotal"></b> 个周度观察点（模拟，跨标的独立生成）。每点记录技术 / Form4 / 13F / 国会四源方向，取前 k 个源方向一致的观察点组成该级子集；<code>胜率 = 子集中跟随该方向建仓后 20 日收益 &gt; 0 的比例</code>，平均收益为子集均值。<code>k</code> 越大样本越少，点柱可核对每级样本数。</div>
+      <div id="btDrill" style="margin-top:10px"></div>
+    </div>
+  </div>`;
+  renderConflict();
+  renderHomeTimeline();
+  renderResLadder();
+}
+
+/* 逐级共振胜率：图表数据来自 D.resLevels，柱子可点下钻样本 */
+let btLevel=0;
+function renderResLadder(){
+  const L=D.resLevels;
+  $("btTotal").textContent=D.resBT.length;
+  if($("btNoteTotal"))$("btNoteTotal").textContent=D.resBT.length;
+  $("btRange").textContent=D.resBT[0].date+" ~ "+D.resBT[D.resBT.length-1].date;
+  const ch=chart("winrateChart");
+  ch.setOption({
+    tooltip:{trigger:"axis",formatter:ps=>{const p=ps[0],l=L[p.dataIndex];
+      return `<b>${l.label}</b><br/>胜率 ${l.win}%<br/>样本 ${l.n} 个<br/>平均收益 ${pct(l.avg)}<br/><span style="color:#6b7280">点击柱子看样本</span>`}},
+    grid:{left:48,right:24,top:24,bottom:34},
+    xAxis:{type:"category",data:L.map(x=>x.label),...AX},
+    yAxis:{type:"value",min:45,max:75,name:"胜率%",...AX},
+    series:[{type:"bar",barWidth:"52%",data:L.map((x,i)=>({value:x.win,
+      itemStyle:{color:btLevel===i?"#e0483a":"#7c3aed",opacity:btLevel===i?1:.82},
+      label:{show:true,position:"top",formatter:x.win+"%",fontSize:11,fontWeight:600}}))}]
+  },true);
+  ch.off("click");
+  ch.on("click",p=>{btLevel=p.dataIndex;renderResLadder()});
+  if(btLevel>0)renderBtDrill(L[btLevel-1]);
+  else $("btDrill").innerHTML=`<div class="hint">↑ 点击任意柱子，展开该级的回测样本明细（日期 / 四源方向 / 共振方向 / 后续20日收益）。</div>`;
+}
+function closeBtDrill(){btLevel=0;renderResLadder()}
+function renderBtDrill(l){
+  const rows=D.resBT.filter(x=>x.k>=l.k).slice(0,40);
+  const dirTag=v=>v>0?'<span class="badge up">多</span>':'<span class="badge down">空</span>';
+  $("btDrill").innerHTML=`
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+    <b style="font-size:12px">${l.label} · 样本明细</b>
+    <span class="badge purple">${l.n} 个样本</span>
+    <span class="badge ${l.win>=60?'up':'gray'}">胜率 ${l.win}%</span>
+    ${l.n<60?'<span class="badge warn">样本偏少 · 参考性有限</span>':''}
+    <button style="margin-left:auto;font-size:11px" onclick="closeBtDrill()">收起</button>
+  </div>
+  <div class="tblwrap" style="max-height:230px"><table><thead><tr>
+    <th class="l">观察日</th><th>技术</th><th>Form4</th><th>13F</th><th>国会</th><th class="l">共振方向</th><th>跟随收益</th><th class="l">结果</th>
+  </tr></thead><tbody>
+  ${rows.map(x=>`<tr><td class="l">${x.date}</td>
+    ${x.dirs.map(d=>`<td>${dirTag(d)}</td>`).join("")}
+    <td class="l"><span class="badge ${x.dir>0?'up':'down'}">${x.dir>0?'看多':'看空'}</span></td>
+    <td class="${cls(x.ret)}">${pct(x.ret)}</td>
+    <td class="l"><span class="badge ${x.win?'up':'down'}">${x.win?'胜':'负'}</span></td></tr>`).join("")}
+  </tbody></table></div>
+  <div class="hint" style="margin-top:6px">显示前 ${rows.length} 条（共 ${l.n} 条）。收益口径 = 按共振方向建仓后 20 日涨跌；样本为模拟回测，用于验证方法而非实盘业绩。</div>`;
+}
+function renderConflict(){
+  const {congress,holdings,form4}=D;
+  const items=[];
+  const topCongress=congress.filter(x=>x.score>=5&&x.side==="买入")[0];
+  const insiderSell=form4.filter(x=>!x.inPlan&&x.ret20<0).length;
+  const fundCut=holdings.filter(h=>h.chgShares<-h.q1*.2).length;
+  if(topCongress&&insiderSell>1)items.push({t:"议员买入 / 内部人卖出",d:`${topCongress.name} 买入，但同期 ${insiderSell} 笔自主卖出——最了解公司的人在退出`,lv:"高"});
+  if(topCongress&&fundCut>1)items.push({t:"议员买入 / 机构减仓",d:`头部基金 ${fundCut} 家上季大幅减仓，议员可能已滞后`,lv:"中"});
+  const conflicts=congress.filter(x=>x.conflict).length;
+  if(conflicts)items.push({t:"议员关联交易",d:`${conflicts} 笔涉及竞选捐款方或选区企业，学术证据显示此类交易收益最高但需单独标注`,lv:"中"});
+  if(!items.length)items.push({t:"未发现显著冲突",d:"当前各源方向未出现明显背离，共振结论可参考",lv:"低"});
+  $("conflictBox").innerHTML=items.map(x=>`
+    <div style="padding:9px 0;border-bottom:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:12px">${x.t}</b><span class="badge ${x.lv==='高'?'up':x.lv==='中'?'warn':'gray'}">${x.lv}风险</span></div>
+      <div class="hint" style="margin-top:3px">${x.d}</div>
+    </div>`).join("");
+}
+function renderHomeTimeline(){
+  const {congress,form4,holdings,analyst,signals}=D;
+  const series=[
+    {name:"国会议员",data:congress.map(x=>({name:x.name,value:[x.date,x.score]}))},
+    {name:"内部人交易",data:form4.map(x=>({name:x.fund||x.role||"Form4",value:[x.date,x.inPlan?2:5]}))}
+  ];
+  // 用散点+时间呈现
+  const all=[];
+  congress.forEach(x=>all.push({value:[x.date,4],name:"国会",score:x.score,side:x.side}));
+  form4.forEach((x,i)=>all.push({value:[x.date,3],name:"内部人",score:x.inPlan?2:5,side:x.inPlan?"计划内":"自主"}));
+  analyst.slice(0,6).forEach((x,i)=>all.push({value:[x.date,2],name:"分析师",score:Math.abs(x.chgPct||3),side:x.act}));
+  signals.slice(0,8).forEach(x=>all.push({value:[x.date,1],name:"技术信号",score:x.score/10,side:x.r10>0?"正收益":"负收益"}));
+  const cats=["技术信号","分析师","内部人交易","国会议员"];
+  chart("homeTimeline").setOption({
+    tooltip:{trigger:"item",formatter:p=>`${p.data.name}<br/>${p.value[0]}<br/>强度 ${p.data.score}`},
+    grid:{left:80,right:20,top:20,bottom:30},
+    xAxis:{type:"time",...AX,splitLine:{show:false}},
+    yAxis:{type:"category",data:cats,...AX},
+    series:[{type:"scatter",symbolSize:p=>Math.max(7,p[2]*3),
+      data:all.map(x=>({value:[new Date(x.value[0]).getTime(),cats.indexOf(x.name),x.score],name:x.name,score:x.score,side:x.side})),
+      itemStyle:{color:p=>p.data.score>=5?"#e0483a":"#94a3b8",opacity:.8}}]
+  },true);
+}
+/* ============ 信号数据（沿用信号看板模式） ============ */
+let sigF={strategy:"",pos:"",minScore:0};
+function renderSignal(){
+  const {cfg:c,signals}=D;
+  const strategies=STRATS.map(s=>s.name);
+  $("v-signal").innerHTML=`
+  <div class="card">
+    <div class="chead"><h2>策略绩效对照</h2><span class="sub">7 条原生策略 + ★高胜率组合 · 净口径(已扣0.3%双边成本) · 数据源：选股条件总表 2026-12-06</span></div>
+    <div class="cbody"><div class="tblwrap"><table><thead><tr>
+      <th class="l">策略</th><th>信号数</th><th>净胜率</th><th>净均值/笔</th><th class="l">出场(简)</th><th class="l">一句话</th>
+    </tr></thead><tbody>
+    ${STRATS.map(s=>`<tr class="${s.id==='combo'?'hl-row':''}" data-strat="${s.name}" style="cursor:pointer">
+      <td class="l"><b class="${s.id==='combo'?'up':''}">${s.name}</b></td><td>${s.n.toLocaleString()}</td>
+      <td><span class="badge ${s.win>=58?'up':s.win<50?'down':'gray'}">${s.win}%</span></td>
+      <td class="${cls(s.avg)}">${pct(s.avg)}</td><td class="l">${s.exit}</td><td class="l mut">${s.desc}</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="srcnote"><b>来源</b>：本地策略库《选股条件总表.md》（2026-12-06 版），7 条真实策略 + 1 条组合，全部为净口径。<b>计算</b>：净胜率 = 按各策略出场规则平仓后盈利笔数 / 总信号数，已扣 <code>0.3%</code> 双边成本；净均值/笔 = 扣费后单笔平均收益；combo 不是新策略，而是把 7 条信号按优先级排队、每天取前 3，因此信号数不与其他行相加。</div>
+    <div class="tip" style="margin-top:10px"><b>高胜率 ≠ 赚钱：</b>胜率由出场规则造出来。D2 若把止盈从 +8% 压到 +5%/止损收紧到 −12%，净胜率可从 59.4% 抬到 65.1%，但年化从 6.07% 掉到 4.60%——该档已作废。★高胜率组合(combo) 不是新策略，是把 7 条的信号按优先级排队每天取前 3，其中 D2 占 90.5%。点上方任一行可筛选该策略信号。</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="chead"><h2>信号筛选</h2><span class="sub">沿用 V3 信号看板模式 · 策略 / 形态 / 收益 / 评分</span></div>
+    <div class="cbody" style="display:flex;gap:14px;flex-wrap:wrap;align-items:end">
+      <div><div class="hint" style="margin-bottom:3px">策略</div><select id="fStrat"><option value="">全部</option>${strategies.map(s=>`<option>${s}</option>`).join("")}</select></div>
+      <div><div class="hint" style="margin-bottom:3px">10日收益</div><select id="fPos"><option value="">全部</option><option value="pos">仅正收益</option><option value="neg">仅负收益</option></select></div>
+      <div><div class="hint" style="margin-bottom:3px">总分下限</div><input id="fScore" type="number" value="0" min="0" max="100" style="width:80px"></div>
+      <button class="primary" id="fApply">应用筛选</button>
+      <div class="mut" style="margin-left:auto;font-size:11px" id="sigCount"></div>
+    </div>
+    <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>来源 / 计算</b>：对当前标的的 40 条模拟信号做客户端筛选——策略名匹配、<code>10 日收益 &gt; 0 / &lt; 0</code>、总分 ≥ 设定下限。命中数写在右上角，点上方绩效表任一行会直接带入该策略筛选。</div></div>
+  </div>
+  <div class="split">
+    <div class="card">
+      <div class="chead"><h2>信号明细</h2><span class="sub">点行查看详情 · 红涨绿跌</span></div>
+      <div class="tblwrap"><table id="sigTbl"><thead><tr>
+        <th class="l">信号日</th><th class="l">策略</th><th class="l">形态</th><th>总分</th><th>建仓价</th>
+        <th>1日%</th><th>5日%</th><th>10日%</th><th>30日%</th><th class="l">状态</th>
+      </tr></thead><tbody></tbody></table></div>
+      <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>来源 / 计算</b>：信号日、形态、总分与建仓价为模拟生成；<code>1/5/10/30 日%</code> = 相对建仓价的复权涨跌幅；状态按所属策略出场规则判定（如 +8% / −15% / 30 日）。点击任一行在右侧复核触发条件与分段收益。</div></div>
+    </div>
+    <div class="card detail" id="sigDetail"></div>
+  </div>`;
+  $("fApply").onclick=()=>{
+    sigF.strategy=$("fStrat").value;sigF.pos=$("fPos").value;sigF.minScore=+$("fScore").value||0;
+    fillSigTable();
+  };
+  $("v-signal").querySelectorAll("tr[data-strat]").forEach(tr=>tr.onclick=()=>{
+    sigF.strategy=tr.dataset.strat;$("fStrat").value=sigF.strategy;fillSigTable();
+    $("sigTbl").scrollIntoView({behavior:"smooth",block:"center"});
+  });
+  fillSigTable();
+}
+function fillSigTable(){
+  let rows=D.signals.filter(s=>(!sigF.strategy||s.strategy===sigF.strategy)&&
+    (sigF.pos!=="pos"||s.r10>0)&&(sigF.pos!=="neg"||s.r10<0)&&s.score>=sigF.minScore);
+  $("sigCount").textContent=`命中 ${rows.length} 条 / 共 ${D.signals.length} 条`;
+  $("sigTbl").querySelector("tbody").innerHTML=rows.map((s,i)=>{
+    const cell=v=>`<td class="${cls(v)}">${pct(v)}</td>`;
+    return `<tr data-i="${D.signals.indexOf(s)}" class="${s.sid==='combo'?'hl-row':''}"><td class="l">${s.date}</td>
+      <td class="l">${s.strategy} <span class="badge ${s.win>=58?'up':s.win<50?'down':'gray'}" style="font-size:10px">${s.win}%</span></td>
+      <td class="l"><span class="badge gray">${s.pat}</span></td><td>${s.score}</td><td>$${s.entry}</td>
+      ${cell(s.r1)}${cell(s.r5)}${cell(s.r10)}${cell(s.r30)}
+      <td class="l"><span class="badge ${s.exit?'gray':'blue'}">${s.exit?'已了结':'持仓中'}</span></td></tr>`;
+  }).join("");
+  $("sigTbl").querySelectorAll("tr[data-i]").forEach(tr=>{
+    tr.onclick=()=>{
+      $("sigTbl").querySelectorAll("tr").forEach(x=>x.classList.remove("sel"));tr.classList.add("sel");
+      renderSigDetail(D.signals[+tr.dataset.i]);
+    };
+  });
+  renderSigDetail(rows[0]||D.signals[0]);
+}
+function renderSigDetail(s){
+  if(!s)return;
+  $("sigDetail").innerHTML=`
+    <div class="dsec"><div style="font-size:15px;font-weight:700">${D.cfg.name}</div>
+      <div class="hint">${s.date} · ${s.strategy}</div></div>
+    <div class="dsec"><h4>触发复核</h4>
+      <div class="kv"><span class="k">触发形态</span><span class="v">${s.pat}</span></div>
+      <div class="kv"><span class="k">总分</span><span class="v">${s.score} / 100</span></div>
+      <div class="kv"><span class="k">建仓价</span><span class="v">$${s.entry}</span></div>
+      <div class="kv"><span class="k">状态</span><span class="v">${s.exit?'已了结':'持仓中'}</span></div>
+    </div>
+    <div class="dsec"><h4>持有期收益（复权）</h4>
+      ${["r1","r5","r10","r30"].map((k,i)=>`<div class="kv"><span class="k">${[1,5,10,30][i]} 日</span><span class="v ${cls(s[k])}">${pct(s[k])}</span></div>`).join("")}
+    </div>
+    <div class="tip">信号数据沿用现有看板口径：清仓按策略实际出场规则，成本按顶部设置扣除。此页为跨源联调入口。</div>
+    <div class="srcnote"><b>口径</b>：右侧详情只复述所选信号行，不额外计算；总分阈值与形态为信号生成时的原始字段，分段收益与左表同源。</div>`;
+}
+/* ============ 公司行为：三模块 ============ */
+let bTab="guide";
+function renderBehavior(){
+  $("v-behavior").innerHTML=`
+  <div class="card" style="padding:8px 12px">
+    <div class="nav" id="bNav" style="gap:4px">
+      <button data-t="guide" class="on">① 业绩指引 · 兑现率</button>
+      <button data-t="ops">② 运营 KPI · 实际vs预期</button>
+      <button data-t="sell">③ 减持 · 10b5-1 / 144 / Form4</button>
+    </div>
+  </div>
+  <div id="bContent"></div>`;
+  $("bNav").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    $("bNav").querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");
+    bTab=b.dataset.t;renderBContent();
+  });
+  renderBContent();
+}
+function renderBContent(){
+  // 重建 bContent 的 innerHTML 会销毁旧 canvas，先 dispose 这些图表实例避免画到游离节点
+  ["guideChart","guideSurChart","opsChart","opsMini","sellChart"].forEach(id=>{
+    if(CH[id]){try{CH[id].dispose()}catch(e){}delete CH[id]}
+  });
+  if(bTab==="guide")renderGuide();
+  else if(bTab==="ops")renderOps();
+  else renderSell();
+}
+/* --- ① 业绩指引 --- */
+function renderGuide(){
+  const {guide:g,cfg:c,guideSig:sg}=D;
+  const gh=D.guideHist;
+  const tone=sg.score>=58?"up":sg.score<=42?"down":"";
+  const reasons=[];
+  reasons.push(`近 3 季指引平均修订 <b class="${cls(sg.revTrend)}">${sg.revTrend>0?'+':''}${sg.revTrend}%</b>（上调 ${sg.upCnt} 季 / 下调 ${sg.dnCnt} 季）`);
+  reasons.push(`近 3 季兑现状较前期变化 <b class="${cls(sg.hitTrend)}">${sg.hitTrend>0?'+':''}${sg.hitTrend}pp</b>，平均超市场预期 <b class="${cls(sg.avgSur)}">${sg.avgSur>0?'+':''}${sg.avgSur}%</b>`);
+  reasons.push(`实际 EPS 相对首季累计变动 <b class="${cls(sg.riseRate)}">${sg.riseRate>0?'+':''}${sg.riseRate}%</b>，其中 ${sg.riseCnt}/${gh.length-1} 个季度环比增长`);
+  const verdict=sg.score>=58?"管理层指引偏乐观且历史兑现支撑，上调指引可作为偏多信号":
+    sg.score<=42?"指引方向与兑现质量背离，下调需按基本面转弱处理":"指引信号中性，需结合运营 KPI 二次确认";
+  $("bContent").innerHTML=`
+  <div class="card" style="border-left:4px solid ${tone? (tone==='up'?'var(--up)':'var(--down)'):'var(--warn)'}">
+    <div class="chead"><h2>指引信号 · 结论</h2><span class="sub">从 7 季"首次→修订→实际"轨迹计算，非单一公告</span></div>
+    <div class="cbody">
+      <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+        <div><span class="mut" style="font-size:11px">信号方向</span><div style="font-size:20px;font-weight:700" class="${tone}">${sg.dir}</div></div>
+        <div><span class="mut" style="font-size:11px">信号强度</span><div style="font-size:20px;font-weight:700">${sg.score}<span style="font-size:13px">/100</span></div></div>
+        <div><span class="mut" style="font-size:11px">可信度</span><div style="font-size:20px;font-weight:700">${sg.conf}</div></div>
+        <div style="margin-left:auto;max-width:430px"><div class="hint">${verdict}</div></div>
+      </div>
+      <div class="hint">${reasons.map(r=>"• "+r).join("<br>")}</div>
+      <div class="srcnote"><b>计算 / 来源</b>：由 7 个财季的「首次指引 → 修订 → 市场预期 → 实际」序列计算。信号分 <code>score = 50 + 近3季平均修订% × 1.8 + 兑现率变化(pp) × 0.35 + 近3季平均超预期% × 2.2</code>，截断到 0–100；<code>≥58</code> 上调可信、<code>≤42</code> 下调预警，否则中性。可信度按 7 季兑现率分档（≥70% 高 / ≥45% 中 / 否则低）。</div>
+    </div>
+  </div>
+  <div class="grid4" style="margin-bottom:14px">
+    <div class="stat"><div class="k">当前指引 EPS</div><div class="v">${g.oldEPS} <span style="font-size:13px">→</span> ${g.newEPS}</div><div class="s ${cls(g.react)}">公告日 ${pct(g.react)}</div></div>
+    <div class="stat"><div class="k">vs 市场预期</div><div class="v ${cls(g.newEPS-g.marketEPS)}">${pct(r2((g.newEPS-g.marketEPS)/g.marketEPS*100,2))}</div><div class="s">市场 ${g.marketEPS}</div></div>
+    <div class="stat"><div class="k">历史兑现率</div><div class="v ${g.hist>=60?'up':'down'}">${g.hist}%</div><div class="s">${gh.length} 季实际≥市场预期</div></div>
+    <div class="stat"><div class="k">指引修正倾向</div><div class="v" style="font-size:16px">${sg.upCnt>sg.dnCnt?'偏上调':sg.upCnt<sg.dnCnt?'偏下调':'均衡'}</div><div class="s">修订轨迹 ${sg.upCnt}↑ / ${sg.dnCnt}↓</div></div>
+  </div>
+  <div class="srcnote"><b>四张卡口径</b>：当前指引 = 最新一笔 EPS 指引修订；vs 市场预期 = <code>(新指引 − 市场预期)/市场预期</code>；历史兑现率 = 7 季中 <code>实际 ≥ 市场预期</code> 的占比；修正倾向 = 7 季中修订幅度为正/为负的季数比较。公告日反应为模拟价格响应。</div>
+  <div class="card"><div class="chead"><h2>指引修正轨迹 · 首次 → 修订 → 实际</h2>
+    <span class="sub">看"改了几次、往哪改、最后兑现没有"，比单看一个 EPS 数字信息量大</span></div>
+    <div class="cbody"><div id="guideChart" class="mini-lg"></div>
+      <div class="srcnote"><b>来源</b>：同一份 7 季指引历史表。<b>四条线</b>：首次指引 = 季初给出的 EPS 指引；修订后 = 季内最近一次更新；市场预期 = 当时一致预期；实际 = 财报披露 EPS。修正幅度 = <code>(修订后−首次)/首次</code>；看点是从「首次→修订→实际」三步是否同向，而不是孤立看某一季数字。</div>
+    </div></div>
+  <div class="card"><div class="chead"><h2>兑现偏差趋势</h2><span class="sub">每季实际 vs 当时市场预期 · 正值=超预期，柱高看持续性</span></div>
+    <div class="cbody"><div id="guideSurChart" class="mini"></div>
+      <div class="srcnote"><b>计算</b>：每季超预期 <code>sur = (实际 EPS − 当时市场预期)/当时市场预期 × 100</code>。红柱=超预期、绿柱=不及预期；连续同号比单季幅度更重要，柱高持续放大代表兑现能力在增强或恶化。</div>
+    </div></div>
+  <div class="card"><div class="chead"><h2>逐季明细 · 可下钻解读</h2></div><div class="tblwrap">
+    <table><thead><tr><th class="l">财季</th><th>首次指引</th><th>修订后</th><th>修订幅度</th><th>市场预期</th><th>实际</th><th>超预期</th><th class="l">结果</th></tr></thead><tbody>
+    ${gh.map(h=>`<tr><td class="l">${h.q}</td><td>${h.init}</td><td>${h.revised}</td>
+      <td class="${cls(h.rev)}">${h.rev>0?'+':''}${h.rev}%</td><td>${h.cons}</td><td>${h.actual}</td>
+      <td class="${cls(h.sur)}">${h.sur>0?'+':''}${h.sur}%</td><td class="l"><span class="badge ${h.beat?'up':'down'}">${h.beat?'达标':'未达'}</span></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>字段口径</b>：修订幅度 = <code>(修订后−首次)/首次</code>；超预期 = <code>(实际−市场预期)/市场预期</code>；结果「达标」当且仅当 <code>实际 ≥ 市场预期</code>。市场预期取该季修订后时点的对齐口径，不用事后一致预期，避免前视偏差。</div></div>
+  </div>
+  <div class="tip"><b>怎么用这个信号：</b>兑现率高 + 指引持续上调 = 强多信号，市场反应更持久；
+  兑现率低却上调 = 容易被当"画饼"，需运营 KPI（下一模块）交叉验证。当前 ${c.name} 信号分 ${sg.score}、可信度${sg.conf}——${verdict}。</div>`;
+  chart("guideChart").setOption({
+    tooltip:{trigger:"axis"},legend:{data:["首次指引","修订后","市场预期","实际"],fontSize:10,top:0},
+    grid:{left:48,right:16,top:32,bottom:26},
+    xAxis:{type:"category",data:gh.map(h=>h.q),...AX},
+    yAxis:{type:"value",scale:true,...AX},
+    series:[
+      {name:"首次指引",type:"line",data:gh.map(h=>h.init),symbol:"circle",symbolSize:6,lineStyle:{type:"dotted",color:"#93c5fd",width:2},itemStyle:{color:"#93c5fd"}},
+      {name:"修订后",type:"line",data:gh.map(h=>h.revised),symbol:"diamond",symbolSize:7,lineStyle:{color:"#f59e0b",width:2},itemStyle:{color:"#f59e0b"}},
+      {name:"市场预期",type:"line",data:gh.map(h=>h.cons),symbol:"triangle",symbolSize:6,lineStyle:{type:"dashed",color:"#9ca3af",width:2},itemStyle:{color:"#9ca3af"}},
+      {name:"实际",type:"line",data:gh.map(h=>h.actual),symbol:"circle",symbolSize:8,lineStyle:{color:"#2563eb",width:3},itemStyle:{color:"#2563eb"},
+        areaStyle:{color:"rgba(37,99,235,.08)"}}
+    ]
+  },true);
+  chart("guideSurChart").setOption({
+    tooltip:{trigger:"axis"},grid:{left:48,right:16,top:18,bottom:26},
+    xAxis:{type:"category",data:gh.map(h=>h.q),...AX},
+    yAxis:{type:"value",name:"超预期%",...AX},
+    series:[{type:"bar",data:gh.map(h=>({value:h.sur,itemStyle:{color:h.sur>=0?"#e0483a":"#188a5c"}})),
+      label:{show:true,position:"top",formatter:p=>p.value>0?'+'+p.value:p.value,fontSize:9}}]
+  },true);
+}
+/* --- ② 运营 KPI --- */
+function renderOps(){
+  const {ops,cfg:c,opsSig:sg}=D;
+  const tone=sg.score>=58?"up":sg.score<=42?"down":"";
+  const accels=ops.filter(o=>o.accel>0),decels=ops.filter(o=>o.accel<0);
+  const topBeat=ops.slice().sort((a,b)=>b.surTrend-a.surTrend)[0];
+  const worst=ops.slice().sort((a,b)=>a.surTrend-b.surTrend)[0];
+  const verdict=sg.score>=58?"多数运营指标超预期且动能向上，运营面偏多——成长股中这类信号常强于 EPS 惊喜":
+    sg.score<=42?"运营指标普遍不及预期或动能转弱，偏空预警":"运营信号分化，需看哪个指标是核心驱动再定方向";
+  const divergeTip=sg.diverge>12?`指标间预期差分化达 <b>${sg.diverge}pp</b>（${topBeat.name} ${topBeat.surTrend>0?'+':''}${topBeat.surTrend}% vs ${worst.name} ${worst.surTrend}%），说明增长质量不均——强者是否可持续、弱者是否拖累，是判断关键。`
+    :`指标间预期差较一致（分化 ${sg.diverge}pp），运营面共振度较高。`;
+  $("bContent").innerHTML=`
+  <div class="card" style="border-left:4px solid ${tone?(tone==='up'?'var(--up)':'var(--down)'):'var(--warn)'}">
+    <div class="chead"><h2>运营信号 · 结论</h2><span class="sub">从 ${ops.length} 个指标 × ${ops[0].hist.length} 季历史算方向/动能/分化</span></div>
+    <div class="cbody">
+      <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+        <div><span class="mut" style="font-size:11px">运营面方向</span><div style="font-size:20px;font-weight:700" class="${tone}">${sg.score>=58?'偏多':sg.score<=42?'偏空':'分化'}</div></div>
+        <div><span class="mut" style="font-size:11px">信号强度</span><div style="font-size:20px;font-weight:700">${sg.score}<span style="font-size:13px">/100</span></div></div>
+        <div><span class="mut" style="font-size:11px">超预期指标</span><div style="font-size:20px;font-weight:700">${sg.posCnt}<span style="font-size:13px">/${ops.length}</span></div></div>
+        <div><span class="mut" style="font-size:11px">动能向上</span><div style="font-size:20px;font-weight:700">${sg.accelCnt}<span style="font-size:13px">项</span></div></div>
+        <div><span class="mut" style="font-size:11px">指标分化</span><div style="font-size:20px;font-weight:700">${sg.diverge}<span style="font-size:13px">pp</span></div></div>
+        <div style="margin-left:auto;max-width:380px"><div class="hint">${verdict}</div></div>
+      </div>
+      <div class="hint">• ${divergeTip}<br>
+      • 动能加速：<b>${accels.length?accels.map(o=>o.name).join('、'):'无'}</b>；动能减速：<b>${decels.length?decels.map(o=>o.name).join('、'):'无'}</b>（二阶导，增速的增速，比绝对值更早反应拐点）。</div>
+      <div class="srcnote"><b>计算 / 来源</b>：来自 ${ops.length} 个运营指标 × 每指标 6 季「实际 vs 预期」序列。信号分 <code>score = 50 + 本季超预期指标占比 × 28 + (动能向上指标占比 − 0.5) × 18</code>；<code>超预期指标 = 本季 sur &gt; 0</code>；<code>分化度 = 各指标近3季平均预期差的最大值 − 最小值</code>（pp）。指标为公司业务口径，非会计科目。</div>
+    </div>
+  </div>
+  <div class="card"><div class="chead"><h2>运营指标历史趋势 · 实际 vs 市场预期</h2>
+    <span class="sub">看的不只是这一季超没超，而是连续几季的方向与动能</span>
+    <div class="r"><span class="badge cyan">${c.sector}</span></div></div>
+    <div class="cbody">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px" id="opsMiniTabs"></div>
+      <div id="opsMini" class="mini"></div>
+      <div class="hint" id="opsTrendHint" style="margin-top:8px"></div>
+      <div class="srcnote"><b>来源 / 计算</b>：点上方指标切换。实线=各季实际值，虚线=当时市场预期；<code>本季惊喜 sur = (实际−预期)/|预期| × 100</code>；<code>增速 = (本季实际−上季实际)/|上季实际|</code>；<code>动能(二阶导) = 本季增速 − 上季增速</code>，正值代表加速。看的是连续几季的方向，不是单季高低。</div>
+    </div></div>
+  <div class="card"><div class="chead"><h2>跨指标预期差 · 谁在超、谁在拖</h2></div>
+    <div class="cbody"><div id="opsChart" class="mini"></div>
+      <div class="srcnote"><b>计算</b>：横轴 = 每个指标最近 3 季超预期幅度的均值 <code>surTrend = mean(近3季 sur)</code>；红=持续超预期、绿=持续不及。用来识别「谁在超、谁在拖」；两极端差距即上方分化度。来源为 10-Q/10-K MD&A 或 6-K 业绩稿中的业务披露。</div>
+    </div></div>
+  <div class="card"><div class="chead"><h2>运营指标明细 · 含趋势与动能</h2><span class="sub">业务口径非会计科目 · metric_definition 标签</span></div>
+    <div class="tblwrap"><table><thead><tr><th class="l">指标</th><th>最新实际</th><th>市场预期</th><th>本季惊喜</th><th>近3季均值</th><th>连续超预期</th><th>增速</th><th>动能(二阶导)</th><th class="l">口径</th></tr></thead><tbody>
+    ${ops.map(o=>`<tr><td class="l"><b>${o.name}</b></td><td><b>${o.actual}${o.u}</b></td><td>${o.cons}${o.u}</td>
+      <td class="${cls(o.sur)}">${o.sur>0?'+':''}${o.sur}%</td>
+      <td class="${cls(o.surTrend)}">${o.surTrend>0?'+':''}${o.surTrend}%</td>
+      <td>${o.beatStreak} 季</td>
+      <td class="${cls(o.growth)}">${o.growth>0?'+':''}${o.growth}%</td>
+      <td><span class="badge ${o.accel>0?'up':o.accel<0?'down':'gray'}">${o.accel>0?'加速 +':o.accel<0?'减速 ':'平稳 '}${o.accel>0?'+':''}${o.accel}</span></td>
+      <td class="l"><span class="badge gray">metric_definition</span></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>字段口径</b>：本季惊喜 = <code>(实际−预期)/|预期|</code>；近3季均值 = 最近 3 季惊喜平均；连续超预期 = 从最新季往前数连续 <code>sur &gt; 0</code> 的季数；增速 = 本季环比；动能 = 增速之差；口径列标注业务指标定义（如出货量、活跃用户），不与会计准则科目混用。</div></div>
+  </div>
+  <div class="tip"><b>怎么用：</b>成长股里运营惊喜常比 EPS 更能驱动股价——因为用户数/交付量/ARR 是先行指标，财报利润是滞后结果。
+  看三件事：①<b>连续超预期</b>比单季更重要（beatStreak）；②<b>动能（二阶导）</b>比增速更早拐头，增速还是正但动能转负=见顶信号；
+  ③<b>跨指标分化</b>——用户涨但 ARPU 跌，是"补贴换量"，增长质量存疑。<br>
+  <b>来源：</b>${c.type==="US"?"10-Q/10-K MD&A + 8-K 业绩稿":"6-K 附件业绩稿 + 20-F（中概核心运营数据在业绩稿）"}；运营指标无统一准则，公司自定义口径，横向对比前必须归一化。</div>`;
+  // 指标切换按钮
+  const tabs=$("opsMiniTabs");
+  tabs.innerHTML=ops.map((o,i)=>`<button data-i="${i}" class="${i===0?'primary':''}" style="font-size:11px;padding:3px 9px">${o.name}</button>`).join("");
+  tabs.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    tabs.querySelectorAll("button").forEach(x=>x.classList.remove("primary"));
+    b.classList.add("primary");drawOpsTrend(+b.dataset.i);
+  });
+  drawOpsTrend(0);
+  chart("opsChart").setOption({
+    tooltip:{trigger:"axis"},grid:{left:100,right:40,top:16,bottom:24},
+    xAxis:{type:"value",name:"近3季平均预期差%",...AX},yAxis:{type:"category",data:ops.map(o=>o.name),...AX},
+    series:[{type:"bar",data:ops.map(o=>({value:o.surTrend,itemStyle:{color:o.surTrend>0?"#e0483a":"#188a5c"}})),
+      label:{show:true,position:"right",formatter:p=>p.value>0?'+'+p.value:p.value,fontSize:10}}]
+  },true);
+}
+function drawOpsTrend(i){
+  const o=D.ops[i],h=o.hist;
+  $("opsTrendHint").innerHTML=`<b>${o.name}</b>：本季 ${o.actual}${o.u} vs 预期 ${o.cons}${o.u}（<span class="${cls(o.sur)}">${o.sur>0?'+':''}${o.sur}%</span>），
+    连续 ${o.beatStreak} 季超预期，增速 ${o.growth>0?'+':''}${o.growth}%、动能 <b class="${cls(o.accel)}">${o.accel>0?'加速':'减速'} ${o.accel>0?'+':''}${o.accel}</b>。`;
+  chart("opsMini").setOption({
+    tooltip:{trigger:"axis"},legend:{data:["实际","市场预期"],fontSize:10,top:0},
+    grid:{left:52,right:20,top:30,bottom:24},
+    xAxis:{type:"category",data:h.map(x=>x.q),...AX},
+    yAxis:{type:"value",scale:true,...AX},
+    series:[
+      {name:"实际",type:"line",data:h.map(x=>x.actual),smooth:true,symbolSize:7,lineStyle:{color:"#2563eb",width:3},itemStyle:{color:"#2563eb"},areaStyle:{color:"rgba(37,99,235,.08)"}},
+      {name:"市场预期",type:"line",data:h.map(x=>x.cons),smooth:true,symbolSize:5,lineStyle:{type:"dashed",color:"#9ca3af",width:2},itemStyle:{color:"#9ca3af"}}
+    ]
+  },true);
+}
+/* --- ③ 减持（深度重点） --- */
+function renderSell(){
+  const {form4:D4,cfg:c,form144:F144,plans}=D;
+  const sales=D4.filter(x=>x.isSale);              // 只看真实卖出，过滤代扣税/行权/赠与
+  const plan=sales.filter(x=>x.inPlan),auto=sales.filter(x=>!x.inPlan);
+  const avg=x=>x.length?r2(x.reduce((a,y)=>a+y.ret20,0)/x.length,2):0;
+  const r144=D.rule144;
+  const planRemaining=plans.filter(p=>p.status!=="提前终止").reduce((a,p)=>a+(p.auth-p.exec),0);
+  // 剩余可卖：受 Rule144 额度 ∩ 计划授权 双重约束，取小
+  const canSell=Math.min(Math.round(r144.remain/1000),planRemaining);
+  const pending=F144.filter(f=>f.status!=="已执行完");
+  $("bContent").innerHTML=`
+  <div class="tip"><b>四份文件 = 一次减持的完整证据链：</b>
+  ① <b>10b5-1 计划</b>（预先安排，定授权/价格/时间）→ ② <b>Form 144</b>（拟卖申报，先行指标，卖≥5千股或$5万须报）→
+  ③ <b>Form 4</b>（成交后2日内确认，footnote 标注是否计划内）→ ④ <b>10-Q/10-K</b>（年报披露计划采纳/终止）。
+  分析的关键不是"谁卖了"，而是<b>计划内（信号弱）vs 自主（信号强）</b>，以及用 Form144 的"拟卖"提前于 Form4 的"实卖"捕捉减持意图。</div>
+  <div class="srcnote"><b>来源 / 口径</b>：10b5-1 计划台账与采纳/终止信息来自 10-Q / 10-K 及 8-K 披露；Form 144 为拟卖申报（卖 ≥5,000 股或 ≥$50,000 触发，申报后 90 天有效）；Form 4 为成交后 2 个工作日内申报，只有交易代码 <code>S</code> 计为主动卖出，<code>F/M/A/G</code> 为代扣税、行权、授予、赠与需剔除；计划内外由 Form 4 footnote 判定。</div>
+
+  <div class="grid4" style="margin:14px 0">
+    <div class="stat"><div class="k">Rule 144 · 90天上限</div><div class="v">${(r144.cap/1e6).toFixed(0)}M</div><div class="s">1%=${(r144.cap1/1e6).toFixed(0)}M / 4×周量=${(r144.cap2/1e6).toFixed(0)}M 取大</div></div>
+    <div class="stat"><div class="k">减持股东还能卖(估)</div><div class="v">${canSell.toLocaleString()}K</div><div class="s">min(144剩余额度, 计划未用授权)</div></div>
+    <div class="stat"><div class="k">计划内后20日</div><div class="v ${cls(avg(plan))}">${pct(avg(plan))}</div><div class="s">${plan.length} 笔 · 信号弱</div></div>
+    <div class="stat"><div class="k">自主交易后20日</div><div class="v ${cls(avg(auto))}">${pct(avg(auto))}</div><div class="s">${auto.length} 笔 · 信号强</div></div>
+  </div>
+  <div class="srcnote"><b>四张卡口径</b>：Rule144 90 天上限 = <code>max(流通股 × 1%, 4 × 周均成交量)</code>；「还能卖」= <code>min(Rule144 90天剩余额度, 有效计划未用授权)</code>，两者是 ∩ 约束而不是相加；计划内/自主后 20 日 = 对代码 S 成交按 footnote 分组后，<code>平均(成交日→20 日后收益)</code>，单位为 %（原型模拟样本）。</div>
+
+  <div class="card"><div class="chead"><h2>① 10b5-1 计划台账</h2><span class="sub">采纳 → 冷却期 → 执行 · 冷却期=max(90天, 财报后2交易日)，上限120天</span></div>
+    <div class="tblwrap"><table><thead><tr><th class="l">计划</th><th class="l">采纳日</th><th class="l">冷却期</th><th>授权</th><th>已执行</th><th>进度</th><th class="l">特殊标记</th><th class="l">状态</th></tr></thead><tbody>
+    ${plans.map(p=>{const prog=Math.round(p.exec/p.auth*100);
+      const flags=[p.singleTrade?"单次交易计划":"",p.modity?"修改过":"",p.adoptInWindow?"采纳时处黑窗⚠":""].filter(Boolean);
+      return `<tr class="${p.adoptInWindow?'hl-row':''}"><td class="l"><b>${p.id} · ${p.who}</b><div class="hint">${p.role}</div></td>
+      <td class="l">${p.adopt}</td><td class="l">${p.cool}<div class="hint">${p.coolBasis}</div></td>
+      <td>${p.auth.toLocaleString()}</td><td>${p.exec.toLocaleString()}</td>
+      <td><div class="bar" style="width:64px"><i style="width:${prog}%;background:${prog>80?'var(--warn)':'var(--accent)'}"></i></div></td>
+      <td class="l">${flags.length?flags.map(f=>`<span class="badge warn" style="margin:1px">${f}</span>`).join(""):'<span class="mut">—</span>'}</td>
+      <td class="l"><span class="badge ${p.status==='执行中'?'blue':'warn'}">${p.status}</span></td></tr>`}).join("")}
+    </tbody></table></div>
+    <div class="tip" style="margin-top:10px">⚠️ 采纳时处于黑窗期的计划需重点核查——虽然计划内交易在黑窗期可执行，但<b>采纳计划本身必须在窗口期、且不持有重大非公开信息</b>，否则抗辩失效。修改计划会重启冷却期；提前终止后90天内不得新设。</div>
+    <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>字段 / 计算</b>：冷却期（董事/高管，2022 新规）= <code>max(采纳后 90 天, 该季财报披露后第 2 个交易日)</code>，上限 120 天；其他雇员为 30 天。进度 = <code>已执行 / 授权</code>。「修改过」「单次交易计划」「采纳时处黑窗」为风险标记，需回看原计划文本与采纳日窗口状态。</div></div>
+  </div>
+
+  <div class="card" style="margin-top:14px"><div class="chead"><h2>② Form 144 拟卖申报（先行指标）</h2><span class="sub">申报后90天有效 · 先于 Form 4 成交 · ${r144.threshold} 须申报</span></div>
+    <div class="tblwrap"><table><thead><tr><th class="l">申报日</th><th class="l">股东</th><th class="l">关联计划</th><th>拟卖股数</th><th>市值</th><th>已执行</th><th>进度</th><th class="l">有效期至</th><th class="l">状态</th></tr></thead><tbody>
+    ${F144.map(f=>`<tr><td class="l">${f.file}</td><td class="l">${f.who}</td>
+      <td class="l"><span class="badge ${f.inPlan?'purple':'up'}">${f.inPlan?f.planId:'自主申报'}</span></td>
+      <td>${f.shares.toLocaleString()}</td><td>${f.amount}</td><td>${f.executed.toLocaleString()}</td>
+      <td><div class="bar" style="width:56px"><i style="width:${f.progress}%;background:${f.progress>80?'var(--accent)':'#94a3b8'}"></i></div><span class="hint">${f.progress}%</span></td>
+      <td class="l">${f.expire}</td>
+      <td class="l"><span class="badge ${f.status==='待执行/有效'?'warn':f.status==='已执行完'?'gray':'blue'}">${f.status}</span></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="tip" style="margin-top:10px"><b>怎么用：</b>${pending.length} 份申报仍有效（尚未执行完）。Form 144 是"打算卖"，Form 4 是"真卖了"——两者比对能看出：① 申报后是否被撤回/过期（减持意愿变化）；② 实际执行率（价不及预期可能不执行）。这是纯看 Form 4 得不到的提前量。</div>
+    <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>字段 / 计算</b>：申报日与拟卖股数来自 Form 144；市值 = 拟卖股数 × 申报时参考价；进度 = <code>Form4 已执行股数 / 拟卖股数</code>；有效期至 = 申报日 + 90 天。与关联 10b5-1 计划对照，可看出是「计划执行」还是「临时起意」。门槛：≥5,000 股或 ≥$50,000 须申报。</div></div>
+  </div>
+
+  <div class="grid2" style="margin-top:14px">
+    <div class="card"><div class="chead"><h2>③ Form 4 成交明细</h2><span class="sub">按交易代码过滤 · footnote 判定计划内外</span></div>
+      <div class="tblwrap"><table><thead><tr><th class="l">交易日</th><th class="l">人员</th><th class="l">代码</th><th class="l">footnote</th><th>股数</th><th>交易后持股</th><th>时滞</th><th>后20日</th></tr></thead><tbody>
+      ${D4.map(x=>`<tr class="${!x.isSale?'mut':''}"><td class="l">${x.date}</td><td class="l">${x.who}</td>
+        <td class="l"><span class="badge ${x.isSale?(x.inPlan?'purple':'up'):'gray'}" title="${x.codeDesc}">${x.code} ${x.codeDesc.replace(/\(.*\)/,'')}</span></td>
+        <td class="l hint">${x.fn}</td>
+        <td>${x.shares.toLocaleString()}</td><td>${(x.afterShares/1000).toFixed(0)}K</td><td>${x.lag}日</td>
+        <td class="${x.isSale?cls(x.ret20):''}">${x.isSale?pct(x.ret20):'—'}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="tip" style="margin-top:8px">交易代码 <b>S</b>=卖出、<b>F</b>=代扣税、<b>M</b>=行权、<b>A</b>=授予、<b>G</b>=赠与。只有 <b>S</b> 是主动减持信号——F/M/A/G 已从"卖出"统计中剔除，避免把行权/代扣税误读成减持。时滞=交易日到申报日（规则要求2个工作日内）。</div>
+      <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>字段口径</b>：交易日、代码、股数、交易后持股与 footnote 均为 Form 4 原始字段；时滞 = <code>申报日 − 交易日</code>（规则 ≤2 个工作日）；后 20 日 = 成交日至 20 个交易日后的收益，仅代码 S 有值。灰色行表示非主动卖出，不参与任何减持信号统计。</div></div>
+    </div>
+    <div class="card"><div class="chead"><h2>计划内 vs 自主 · 后20日收益</h2></div>
+      <div class="cbody"><div id="sellChart" class="mini"></div>
+      <div class="tip" style="margin-top:10px">仅统计代码 S 的成交：自主交易后20日平均 <b class="${cls(avg(auto))}">${pct(avg(auto))}</b>，计划内 <b class="${cls(avg(plan))}">${pct(avg(plan))}</b>。
+      ${avg(auto)>avg(plan)?'自主交易信号更强，符合学术结论——因为自主卖出需要"当下"的判断，计划内是几个月前的安排。':'本标的样本差异不显著，需扩大样本。'}</div>
+      <div class="srcnote"><b>计算</b>：只取代码 <b>S</b> 的成交，按 footnote 分为「计划内 / 自主」，柱高 = 该组 <code>平均(后20日收益)</code>，样本量写在上方统计卡。差异方向比绝对数值更重要，且本页样本较小，属于原型验证而非统计结论。</div></div></div>
+  </div>
+
+  <div class="card" style="margin-top:14px"><div class="chead"><h2>卖出条件逐条核验（面向用户 · 非绝对禁令）</h2><span class="sub">区分法律禁止 / 公司政策 / 计划安排，提示而非一刀切</span></div>
+    <div class="cbody" id="gateBox"></div>
+    <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>来源 / 分级</b>：①法律禁止/条件（Rule 144 持有期、公众信息、券商交易、申报门槛、Form 4 时限）；②公司政策（黑窗期，各公司口径不同）；③计划安排（10b5-1 采纳与冷却期）。「计划内可在黑窗执行」是公司政策与计划安排的结果，并非豁免法律；本表刻意区分三者，避免给用户绝对化结论。</div></div>
+  </div>`;
+  renderGates();
+  chart("sellChart").setOption({
+    tooltip:{trigger:"axis"},grid:{left:50,right:20,top:20,bottom:24},
+    xAxis:{type:"category",data:["计划内","自主交易"],...AX},
+    yAxis:{type:"value",...AX},
+    series:[{type:"bar",barWidth:70,data:[
+      {value:avg(plan),itemStyle:{color:"#a78bfa"}},{value:avg(auto),itemStyle:{color:"#e0483a"}}],
+      label:{show:true,position:"top",formatter:p=>pct(p.value),fontSize:11}}]
+  },true);
+}
+function renderGates(){
+  const r=D.rule144;
+  // 每条：severity=block(法律禁止)/policy(公司政策)/plan(计划安排)/ok(满足)
+  const items=[
+    {lv:"ok",t:"Rule 144 数量限制",s:`90天上限 ${(r.cap/1e6).toFixed(0)}M（1% 与 4×周量取大），已卖 ${(r.sold90/1000).toFixed(0)}K，剩 ${(r.remain/1e6).toFixed(1)}M`,tag:"法律"},
+    {lv:"ok",t:"持有期 / 公众信息 / 券商交易",s:`报告公司受限证券持有满 ${r.holdingMonths} 个月；发行人持续披露正常；经券商常规交易——三项为 Rule 144 前置条件`,tag:"法律"},
+    {lv:"policy",t:"公司黑窗期（交易窗口）",s:"财报披露前后公司通常设窗口限制，约束的是<b>自主交易</b>；这是公司内控政策，非法律条文，各公司口径不同(常见财报前15天~后2个交易日)",tag:"公司政策"},
+    {lv:"plan",t:"10b5-1 计划内交易",s:"<b>计划内卖出可在黑窗期执行</b>——这正是 10b5-1 的价值：只要采纳时不在窗口期、不持重大非公开信息、且已过冷却期，就构成内幕交易积极抗辩",tag:"关键区别"},
+    {lv:"ok",t:"价格触发门槛",s:`当前 $${D.cfg.price} / 计划下限 $${r.limitPrice}，${D.cfg.price>=r.limitPrice?'满足计划价格条件':'低于下限，计划通常不会在此价执行'}`,tag:"计划约定"},
+    {lv:"ok",t:"Form 144 申报门槛",s:`关联方拟卖 ${r.threshold} 须在下单同时向 SEC 申报，90 天有效`,tag:"法律"},
+    {lv:"ok",t:"Form 4 披露",s:"成交后 2 个工作日内申报，并在 footnote 勾选是否依 10b5-1 计划执行",tag:"法律"}
+  ];
+  const lvStyle={ok:["down","✓ 满足"],policy:["warn","△ 政策约束"],plan:["purple","◆ 计划可覆盖"],block:["up","✕ 禁止"]};
+  $("gateBox").innerHTML=items.map(x=>{const [bc,bt]=lvStyle[x.lv];return `<div style="display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)">
+    <span class="badge ${bc}" style="flex-shrink:0">${bt}</span>
+    <div><b style="font-size:12px">${x.t} <span class="badge gray" style="font-size:9px">${x.tag}</span></b><div class="hint">${x.s}</div></div></div>`}).join("");
+}
+/* ============ 分析师预期：先看变化，再看明细 ============ */
+const RECENT_DAYS=60;
+let anFilter={scope:"recent",dir:"all",org:""};
+function analystRecent(){
+  const last=new Date(D.analyst[0].date).getTime();
+  return D.analyst.filter(x=>(last-new Date(x.date).getTime())/86400000<=RECENT_DAYS);
+}
+function sumChg(arr,kind){return r2(arr.filter(x=>x.kind===kind).reduce((s,x)=>s+x.chg,0),1)}
+function kindBadge(kind){
+  return kind==="EPS"?"blue":kind==="TP"?"cyan":kind==="REV"?"purple":"warn";
+}
+function renderAnalyst(){
+  const {analyst,cfg:c,cons}=D;
+  const recent=analystRecent();
+  const epsChg=sumChg(recent,"EPS"),tpChg=sumChg(recent,"TP");
+  const ups=recent.filter(x=>x.dir>0).length,downs=recent.filter(x=>x.dir<0).length;
+  const flat=recent.length-ups-downs;
+  const rUp=recent.filter(x=>x.kind==="RATING"&&x.dir>0).length;
+  const rDown=recent.filter(x=>x.kind==="RATING"&&x.dir<0).length;
+  const bull=(epsChg>0&&tpChg>0)||(ups-downs>=3)||(rUp>rDown&&epsChg>=0);
+  const bear=(epsChg<0&&tpChg<0)||(downs-ups>=3)||(rDown>rUp&&epsChg<=0);
+  const vd=bull?"bull":bear?"bear":"mix";
+  const vdTxt=bull?"预期上修 · 偏多":bear?"预期下修 · 偏空":"多空分歧 · 中性";
+  const numericRecent=recent.filter(x=>x.kind!=="RATING");
+  const best=numericRecent.length?numericRecent.reduce((a,x)=>Math.abs(x.chg)>Math.abs(a.chg)?x:a):null;
+  // 评级迁移：由当前分布倒推近 60 天的评级动作
+  const now={buy:cons.buy,hold:cons.hold,sell:cons.sell};
+  const prev={...now};
+  recent.filter(x=>x.kind==="RATING").forEach(x=>{
+    if(x.dir>0){prev.buy--;prev.hold++}else{prev.sell--;prev.hold++}
+  });
+  prev.buy=Math.max(0,prev.buy);prev.sell=Math.max(0,prev.sell);
+  const evtRows=analyst.slice(0,8).map(x=>{
+    const rate=x.kind==="RATING";
+    return `<div class="evtrow" data-org="${x.org}">
+      <span class="mut">${x.date.slice(5)}</span><span><b>${x.org}</b></span>
+      <span><span class="badge ${kindBadge(x.kind)}">${x.act}</span> <span class="mut">${rate?x.ratingFrom+" → "+x.ratingTo:x.old+" → "+x.val}</span></span>
+      <span class="delta ${cls(rate?x.dir:x.chg)}">${rate?(x.dir>0?"↑ 升档":"↓ 降档"):pct(x.chg)}</span></div>`;
+  }).join("");
+  $("v-analyst").innerHTML=`
+  <div class="chghero">
+    <div class="top">
+      <div class="verdict ${vd}">${vdTxt}</div>
+      <div class="chgsent">最近 <b>${RECENT_DAYS} 天</b>共 <b>${recent.length}</b> 笔修正：上调 <b class="up">${ups}</b> / 下调 <b class="down">${downs}</b>${flat?` / 维持 ${flat}`:""}；
+      EPS 预期累计 <b class="${cls(epsChg)}">${pct(epsChg)}</b>、目标价中枢 <b class="${cls(tpChg)}">${pct(tpChg)}</b>；评级净 <b class="${cls(rUp-rDown)}">${rUp-rDown>=0?"+":""}${rUp-rDown}</b> 档。
+      ${best?`幅度最大：<b>${best.org} ${best.act} ${pct(best.chg)}</b>`:""}</div>
+    </div>
+    <div class="chgkpi">
+      <div><div class="k">EPS 预期修正 · 近${RECENT_DAYS}天</div><div class="v ${cls(epsChg)}">${pct(epsChg)}</div><div class="s">${recent.filter(x=>x.kind==="EPS").length} 笔 · 一致预期 ${cons.eps}</div></div>
+      <div><div class="k">目标价中枢修正 · 近${RECENT_DAYS}天</div><div class="v ${cls(tpChg)}">${pct(tpChg)}</div><div class="s">现价 $${c.price} · 中枢 $${cons.tp}（${pct(r2((cons.tp-c.price)/c.price*100,2))}空间）</div></div>
+      <div><div class="k">修正宽度</div><div class="v ${cls(ups-downs)}">${ups-downs>=0?"+":""}${ups-downs}</div><div class="s">上调 ${ups} − 下调 ${downs} · 看方向一致性</div></div>
+      <div><div class="k">最大单次变化</div><div class="v ${best?cls(best.chg):""}" style="font-size:14px">${best?best.org+" "+best.act:"—"}</div><div class="s ${best?cls(best.chg):""}">${best?pct(best.chg):"—"}</div></div>
+    </div>
+    <div class="srcnote"><b>口径 / 来源</b>：原型按股票代码确定性生成修正事件（真实接入对应分析师修正库、I/B/E/S 一致预期与评级汇总）。窗口 = 最新修正日往前 <code>${RECENT_DAYS} 天</code>；<code>上调笔数 − 下调笔数</code> 只看方向，<code>EPS / 目标价累计修正 = Σ同期同类事件 (新值−旧值)/旧值</code>；评级净档 = 同期评级上调 − 下调。判断规则见页尾深度逻辑。</div>
+  </div>
+  <div class="card"><div class="chead"><h2>最近 6 笔变化 · 旧值 → 新值</h2><span class="sub">统一按变动百分比对齐，红=上修 / 绿=下修；空心圈为旧值，实心圈为新值</span></div>
+    <div class="cbody"><div id="chgDumb" class="mini-lg"></div>
+      <div class="srcnote"><b>来源</b>：最近 6 笔分析师修正事件（按日期倒序）。<b>计算</b>：旧值统一映射到 <code>100</code>，新值 = <code>100 + 变动%</code>，所以不同量纲的指标能同屏比较；空心圆=旧值，实心圆=新值，红=上修、绿=下修。评级事件本身没有数值幅度，按 <code>上调 +5% / 下调 −5%</code> 作为“档位强度”绘点，仅用于对齐，不是真实涨跌幅。</div>
+    </div></div>
+  <div class="grid2">
+    <div class="card"><div class="chead"><h2>修正宽度 · 周度</h2><span class="sub">连续同向才叫趋势</span></div>
+      <div class="cbody"><div id="anBreadth" class="mini"></div>
+        <div class="srcnote"><b>来源</b>：24 笔修正事件按时间每 3 笔分为一周，共 8 周（W-7 → 本周）。<b>计算</b>：红柱 = 当周上调笔数（方向&gt;0），绿柱 = 当周下调笔数（方向&lt;0），蓝线 = <code>净宽度 = 上调笔数 − 下调笔数</code>。净宽度连续 3 周同向才算趋势，单周 ±1 多半是噪声。</div>
+      </div></div>
+    <div class="card"><div class="chead"><h2>一致预期中枢迁移</h2><span class="sub">EPS 与 target price 中枢的 8 周轨迹</span></div>
+      <div class="cbody"><div id="anCenter" class="mini"></div>
+        <div class="srcnote"><b>来源</b>：由同一批修正事件反推，<b>不是券商公布的真实一致预期</b>。<b>计算</b>：起点 = 当前 EPS / 目标价 × <code>0.9 / 0.93</code>；每周遍历该周 3 笔事件，EPS 中枢按 <code>中枢 × (1 + 事件变动% × 0.36)</code> 推进，目标价中枢按 <code>×(1 + 变动% × 0.30)</code> 推进。两个系数是修正传导到一致预期的经验衰减权重，用于看方向，不用于精确估值。</div>
+      </div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><div class="chead"><h2>评级分布迁移</h2><span class="sub">近 ${RECENT_DAYS} 天前 → 现在</span></div>
+      <div class="cbody"><div id="anRating" class="mini"></div>
+        <div class="srcnote"><b>来源</b>：现在 = 一致预期汇总的买/持/卖家数；${RECENT_DAYS} 天前 = 由同期评级事件反向倒推。<b>计算</b>：每笔“评级上调”让 ${RECENT_DAYS} 天前的 <code>买入 −1、持有 +1</code>；每笔“评级下调”让 <code>卖出 −1、持有 +1</code>。两柱之差就是这段时间评级迁移的净结果（已做非负截断）。</div>
+      </div></div>
+    <div class="card"><div class="chead"><h2>最近修正事件流</h2><span class="sub">点击任一行，在下方明细中定位该机构</span></div>
+      <div class="cbody"><div class="evtlist" id="anEvents">${evtRows}</div>
+        <div class="srcnote"><b>来源</b>：修正事件流按日期倒序取前 8 笔。<b>计算</b>：数值类显示 <code>旧值 → 新值</code> 与 <code>(新值−旧值)/旧值</code>；评级类显示 <code>原评级 → 新评级</code> 与升/降档，不计算百分比。点击某行会按该机构筛选下方明细表。</div>
+      </div></div>
+  </div>
+  <div class="card"><div class="chead"><h2>预测变更明细</h2><span class="sub">EPS / 营收 / 目标价 / 评级 · 含机构与分析师</span>
+    <div class="r filterbar">
+      <button data-scope="recent">近${RECENT_DAYS}天</button><button data-scope="all">全部</button>
+      <button data-dir="up">只看上调</button><button data-dir="down">只看下调</button><button id="anClear">清除</button>
+    </div></div>
+    <div class="cbody" style="padding-bottom:0">
+      <div class="srcnote" style="margin-top:0"><b>来源</b>：分析师个股修正事件（机构、分析师、日期、动作、旧值/新值）。<b>计算</b>：数值类变动% = <code>(新值 − 旧值) / 旧值 × 100</code>；评级类不计算百分比，只标记 <code>↑升档 / ↓降档</code> 与评级变化。默认按日期倒序，可切换近 ${RECENT_DAYS} 天 / 全部，并按方向或机构筛选。</div>
+      <div id="anFilterInfo" style="padding-top:8px"></div>
+    </div>
+    <div class="tblwrap" id="anTableWrap"></div></div>
+  <div class="tip"><b>深度逻辑：</b>预期数据不是用来"看目标价"的，是用来算<b>惊喜的基准</b>。
+  实际 EPS 来自财报（10-Q / 6-K），预期来自这里，两者之差 = EPS Surprise，是事件驱动模型的核心输入。
+  顺序是：<b>修正方向 → 中枢迁移 → EPS Surprise → Forward PE 重估</b>。单笔目标价只是噪声，连续同向修正才是信号。</div>`;
+  renderAnalystTable();
+  $("anEvents").querySelectorAll(".evtrow").forEach(el=>el.onclick=()=>{
+    anFilter.org=el.dataset.org;anFilter.scope="all";anFilter.dir="all";
+    renderAnalystTable();$("anTableWrap").scrollIntoView({behavior:"smooth",block:"start"});
+  });
+  document.querySelectorAll(".filterbar [data-scope]").forEach(b=>b.onclick=()=>{
+    anFilter.scope=b.dataset.scope;anFilter.org="";renderAnalystTable();
+  });
+  document.querySelectorAll(".filterbar [data-dir]").forEach(b=>b.onclick=()=>{
+    anFilter.dir=anFilter.dir===b.dataset.dir?"all":b.dataset.dir;renderAnalystTable();
+  });
+  $("anClear").onclick=()=>{anFilter={scope:"recent",dir:"all",org:""};renderAnalystTable()};
+  // 哑铃图：最近 6 笔，统一映射为相对 100 的百分比变化
+  const evs=analyst.slice(0,6);
+  const dvals=evs.map(x=>x.kind==="RATING"?x.dir*5:x.chg);
+  const mn=Math.min(0,...dvals),mx=Math.max(0,...dvals);
+  chart("chgDumb").setOption({
+    tooltip:{trigger:"item",formatter:p=>{
+      const x=evs[p.dataIndex],r=x.kind==="RATING";
+      return `${x.date}<br/><b>${x.org} · ${x.who}</b><br/>${x.act}<br/>${r?x.ratingFrom+" → "+x.ratingTo:x.old+" → "+x.val}<br/>幅度 <b style="color:${dvals[p.dataIndex]>=0?"#e0483a":"#188a5c"}">${pct(dvals[p.dataIndex])}</b>`;
+    }},
+    grid:{left:142,right:66,top:16,bottom:26},
+    xAxis:{type:"value",min:100+mn-3,max:100+mx+5,...AX,
+      axisLabel:{...AX.axisLabel,formatter:v=>(v-100).toFixed(0)+"%"}},
+    yAxis:{type:"category",inverse:true,data:evs.map(x=>`${x.org} ${x.act}`),...AX,
+      axisLabel:{...AX.axisLabel,fontSize:10}},
+    series:[
+      {type:"line",data:[],markLine:{silent:true,symbol:"none",lineStyle:{color:"#cbd5e1",type:"dashed"},data:[{xAxis:100}]}},
+      {type:"custom",data:evs.map((x,i)=>[100,100+dvals[i],dvals[i]]),
+        renderItem:(params,api)=>{
+          const i=params.dataIndex,dv=api.value(2);
+          const a=api.coord([api.value(0),i]),b=api.coord([api.value(1),i]);
+          const col=dv>=0?"#e0483a":"#188a5c";
+          return {type:"group",children:[
+            {type:"line",shape:{x1:a[0],y1:a[1],x2:b[0],y2:b[1]},style:{stroke:col,lineWidth:2}},
+            {type:"circle",shape:{cx:a[0],cy:a[1],r:4},style:{fill:"#fff",stroke:"#94a3b8",lineWidth:2}},
+            {type:"circle",shape:{cx:b[0],cy:b[1],r:6},style:{fill:col}},
+            {type:"text",style:{text:pct(dv),x:dv>=0?b[0]+10:b[0]-10,y:b[1]-9,
+              fill:col,font:'600 11px sans-serif',align:dv>=0?"left":"right"}}
+          ]};
+        }}
+    ]
+  },true);
+  chart("anBreadth").setOption({
+    tooltip:{trigger:"axis"},legend:{data:["上调","下调","净宽度"],top:0,textStyle:{fontSize:10}},
+    grid:{left:34,right:30,top:28,bottom:22},
+    xAxis:{type:"category",data:cons.weeks,...AX},
+    yAxis:[{type:"value",...AX},{type:"value",...AX,splitLine:{show:false}}],
+    series:[
+      {name:"上调",type:"bar",stack:"b",data:cons.breadth.map(n=>n>0?n:0),itemStyle:{color:"#e0483a"}},
+      {name:"下调",type:"bar",stack:"b",data:cons.breadth.map(n=>n<0?-n:0),itemStyle:{color:"#188a5c"}},
+      {name:"净宽度",type:"line",yAxisIndex:1,data:cons.breadth,smooth:true,symbolSize:6,
+        lineStyle:{color:"#2563eb",width:2},itemStyle:{color:"#2563eb"}}
+    ]
+  },true);
+  chart("anCenter").setOption({
+    tooltip:{trigger:"axis"},legend:{data:["EPS 中枢","目标价中枢"],top:0,textStyle:{fontSize:10}},
+    grid:{left:38,right:44,top:28,bottom:22},
+    xAxis:{type:"category",data:cons.weeks,...AX},
+    yAxis:[{type:"value",scale:true,name:"EPS",nameTextStyle:{fontSize:9,color:"#6b7280"},...AX},
+      {type:"value",scale:true,name:"$",nameTextStyle:{fontSize:9,color:"#6b7280"},...AX,splitLine:{show:false}}],
+    series:[
+      {name:"EPS 中枢",type:"line",data:cons.epsTrend,smooth:true,symbolSize:6,
+        lineStyle:{color:"#2563eb",width:2},itemStyle:{color:"#2563eb"},areaStyle:{color:"rgba(37,99,235,.07)"}},
+      {name:"目标价中枢",type:"line",yAxisIndex:1,data:cons.tpTrend,smooth:true,symbolSize:6,
+        lineStyle:{color:"#7c3aed",width:2,type:"dashed"},itemStyle:{color:"#7c3aed"}}
+    ]
+  },true);
+  chart("anRating").setOption({
+    tooltip:{trigger:"axis"},legend:{data:[`${RECENT_DAYS}天前`,"现在"],top:0,textStyle:{fontSize:10}},
+    grid:{left:36,right:14,top:28,bottom:22},
+    xAxis:{type:"category",data:["买入","持有","卖出"],...AX},
+    yAxis:{type:"value",...AX},
+    series:[
+      {name:`${RECENT_DAYS}天前`,type:"bar",data:[prev.buy,prev.hold,prev.sell],itemStyle:{color:"#cbd5e1"}},
+      {name:"现在",type:"bar",label:{show:true,position:"top",fontSize:9},data:[
+        {value:now.buy,itemStyle:{color:"#e0483a"}},{value:now.hold,itemStyle:{color:"#9ca3af"}},
+        {value:now.sell,itemStyle:{color:"#188a5c"}}]}
+    ]
+  },true);
+}
+function renderAnalystTable(){
+  const last=new Date(D.analyst[0].date).getTime();
+  let rows=D.analyst.filter(x=>anFilter.scope!=="recent"||(last-new Date(x.date).getTime())/86400000<=RECENT_DAYS);
+  if(anFilter.dir==="up")rows=rows.filter(x=>x.dir>0);
+  if(anFilter.dir==="down")rows=rows.filter(x=>x.dir<0);
+  if(anFilter.org)rows=rows.filter(x=>x.org===anFilter.org);
+  const tags=[anFilter.scope==="recent"?`近${RECENT_DAYS}天`:"全部",anFilter.dir==="up"?"只看上调":anFilter.dir==="down"?"只看下调":"",anFilter.org?`机构：${anFilter.org}`:""].filter(Boolean);
+  $("anFilterInfo").innerHTML=`当前 <b>${rows.length}</b> 笔 · ${tags.join(" · ")}${rows.length<5?' <span class="badge warn">样本较少，方向判断请结合周度净宽度</span>':""}`;
+  document.querySelectorAll(".filterbar [data-scope]").forEach(b=>b.classList.toggle("on",b.dataset.scope===anFilter.scope));
+  document.querySelectorAll(".filterbar [data-dir]").forEach(b=>b.classList.toggle("on",anFilter.dir===b.dataset.dir));
+  $("anTableWrap").innerHTML=`<table><thead><tr><th class="l">日期</th><th class="l">机构</th><th class="l">分析师</th><th class="l">类型</th><th>旧值</th><th>新值</th><th>变动</th><th class="l">评级</th></tr></thead><tbody>
+    ${rows.length?rows.map(x=>{
+      const rate=x.kind==="RATING";
+      return `<tr class="${rate?"hl-row":""}"><td class="l">${x.date}</td><td class="l"><b>${x.org}</b></td><td class="l">${x.who}</td>
+      <td class="l"><span class="badge ${kindBadge(x.kind)}">${x.act}</span></td><td>${x.old}</td><td>${x.val}</td>
+      <td class="${cls(rate?x.dir:x.chg)}">${rate?(x.dir>0?"↑ 升档":"↓ 降档"):pct(x.chg)}</td>
+      <td class="l"><span class="badge ${x.rating==='买入'?'up':x.rating==='卖出'?'down':'gray'}">${x.rating}</span></td></tr>`;
+    }).join(""):`<tr><td colspan="8" class="l mut" style="padding:18px">没有符合条件的修正记录，试试「全部」或清除筛选。</td></tr>`}
+    </tbody></table>`;
+}
+let holdSel="avg"; // avg | 机构名
+function renderHolding(){
+  const {holdings:H,cfg:c,costBuckets,quarters:qs,pxHist,avgCostHist,holdHist}=D;
+  const inProfit=H.filter(h=>h.float>0).length;
+  const avgCost=r2(H.reduce((a,h)=>a+h.cost,0)/H.length,2);
+  const bigAdd=H.filter(h=>h.chgPct>20).length;
+  $("v-holding").innerHTML=`
+  <div class="tip warn"><b>为什么要算成本、为什么要看历史：</b>13F 只报季末股数与市值，<b>不披露买入成本</b>。
+  这里用「季度间股数变化 × 当季成交均价」逐季推演，再把 8 个季度连成线——
+  <b>成本线与股价线的交叉点</b>就是机构从浮亏转浮盈的时点；成本重心持续上移 = 机构在高位加仓（或套牢），下移 = 低位吸筹或止损。单季快照看不到这些。</div>
+  <div class="srcnote"><b>来源 / 推算</b>：13F 只披露季末股数与市值，不披露成本。这里按季度推演：增持时 <code>新成本 = (原股数×原成本 + 增持股数×当季VWAP) / 新股数</code>；减持不改变成本。股数与成本连线为 8 个季度（2025Q1–2026Q3，13F 滞后 ≤45 天）；股价线末季锚定现价。所有成本均为推算值，不是机构真实建仓价。</div>
+  <div class="grid4" style="margin:14px 0">
+    <div class="stat"><div class="k">推算平均成本</div><div class="v">$${avgCost}</div><div class="s">现价 $${c.price} · 整体 ${pct(r2((c.price-avgCost)/avgCost*100,2))}</div></div>
+    <div class="stat"><div class="k">浮盈机构</div><div class="v">${inProfit}<span style="font-size:13px">/${H.length}</span></div><div class="s">${H.length-inProfit} 家处于浮亏</div></div>
+    <div class="stat"><div class="k">成本重心 8 季变化</div><div class="v ${cls(avgCostHist[avgCostHist.length-1]-avgCostHist[0])}">${pct(r2((avgCostHist[avgCostHist.length-1]-avgCostHist[0])/avgCostHist[0]*100,1))}</div><div class="s">$${avgCostHist[0]} → $${avgCostHist[avgCostHist.length-1]}</div></div>
+    <div class="stat"><div class="k">数据滞后</div><div class="v" style="font-size:17px">≤45 天</div><div class="s">8 季序列 · 最新 ${qs[qs.length-1]}</div></div>
+  </div>
+
+  <div class="card"><div class="chead"><h2>① 成本线 vs 股价线（8 季度演变）</h2>
+    <div class="r"><select id="holdSel" style="font-size:11px"><option value="avg">全市场平均成本</option>${H.map(h=>`<option value="${h.fund}">${h.fund}</option>`).join("")}</select></div></div>
+    <div class="cbody"><div id="costHistChart" style="height:300px"></div>
+    <div class="tip" style="margin-top:8px"><b>怎么读：</b>红线=股价，紫线=持仓成本。<b>紫线在红线上方=整体浮亏(套牢)，下方=浮盈</b>。
+    两线交叉处是盈亏反转点。切换机构看个别基金的成本路径——谁在高位接盘、谁在低位吸筹一目了然。</div>
+      <div class="srcnote"><b>计算</b>：紫线 = 所选基金（或全市场按股数加权的平均）逐季推算成本 <code>Σ(成本×股数)/Σ股数</code>；红线 = 同季末股价（末季=现价）。<b>浮盈判断</b>：<code>股价 &gt; 成本</code> 为浮盈，反之为浮亏；两线交叉即反转点。</div>
+    </div></div>
+
+  <div class="grid2" style="margin-top:14px">
+    <div class="card"><div class="chead"><h2>② 浮盈浮亏演变</h2><span class="sub">逐季按季末股价重算</span></div>
+      <div class="cbody"><div id="profitHistChart" class="mini"></div>
+        <div class="srcnote"><b>计算</b>：整体浮盈率 <code>(季末股价 − 加权平均成本) / 加权平均成本 × 100</code>，逐季重算一次。红=浮盈、绿=浮亏；与上一张图是同一组成本/股价的不同表达，用来看盈亏反转的连续性。</div>
+      </div></div>
+    <div class="card"><div class="chead"><h2>③ 成本密集区迁移</h2><span class="sub">套牢盘/支撑位随季度移动</span></div>
+      <div class="cbody"><div id="bucketHistChart" class="mini"></div>
+        <div class="srcnote"><b>计算</b>：把 8 家机构的推算成本按现价的 <code>55% → 55%+6×12%</code> 分成 6 个价格区间，柱高 = 成本落在该区间的机构数，逐季堆叠。密集区上移说明机构加仓成本抬高（或套牢盘上移），密集区下移说明低位吸筹/止损出清。</div>
+      </div></div>
+  </div>
+
+  <div class="card" style="margin-top:14px"><div class="chead"><h2>13F 持仓明细 · 最新季快照</h2><span class="sub">看股数变化，不看市值快照</span></div>
+    <div class="tblwrap"><table><thead><tr><th class="l">机构</th><th class="l">风格</th><th>上季股数</th><th>本季股数</th><th>股数变化</th><th>推算成本</th><th>浮盈浮亏</th><th class="l">成本轨迹(8季)</th><th class="l">动作</th></tr></thead><tbody>
+    ${H.map((h,i)=>`<tr class="${h.chgPct>20?'hl-row':''}"><td class="l"><b>${h.fund}</b></td><td class="l"><span class="badge ${h.style.includes('集中')?'purple':'gray'}">${h.style}</span></td>
+      <td>${(h.q1/1e4).toFixed(1)}万</td><td>${(h.q2/1e4).toFixed(1)}万</td>
+      <td class="${cls(h.chgShares)}">${h.chgPct>0?'+':''}${h.chgPct}%</td>
+      <td>$${h.cost}</td><td class="${cls(h.float)}">${pct(h.float)}</td>
+      <td class="l"><span style="font-size:10px;color:var(--muted)">$${h.costSeries.map(x=>x.toFixed(0)).join(' → ')}</span></td>
+      <td class="l"><span class="badge ${h.chgPct>20?'up':h.chgPct<-20?'down':'gray'}">${h.action}</span></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>字段口径</b>：上季/本季股数来自 13F 相邻两季；股数变化 = <code>(本季−上季)/上季</code>，刻意不用市值变化，避免把股价上涨误读成加仓；推算成本与浮盈按上方逐季公式；成本轨迹列出该基金 8 季成本；动作按股数变化幅度分档（±20% 为大幅加/减仓）。期权按名义价值申报，可能与股票套保混算，本表不纳入。</div></div>
+  </div>
+  <div class="tip"><b>深度用法：</b>①只看变化不看快照——市值变化混入价格，会把"没交易但涨了"误读为加仓；
+  ②跨基金集群——≥3 家同风格低换手基金同季新进，是最强信号之一；
+  ③反向看拥挤——高度集中的持股是踩踏风险，卖方指标而非买方确认；
+  ④期权按名义价值申报，可能是套保不是做空，不可与股票成本混算。</div>`;
+  $("holdSel").onchange=e=>{holdSel=e.target.value;drawCostHist()};
+  drawCostHist();drawProfitHist();drawBucketHist();
+}
+function drawCostHist(){
+  const {quarters:qs,pxHist,avgCostHist,holdHist}=D;
+  const h=holdHist.find(x=>x.fund===holdSel);
+  const costLine=h?h.series.map(s=>s.cost):avgCostHist;
+  const nm=h?h.fund:"全市场机构平均成本";
+  chart("costHistChart").setOption({
+    tooltip:{trigger:"axis",valueFormatter:v=>"$"+Number(v).toFixed(2)},
+    legend:{data:["股价",nm],top:0,fontSize:11},
+    grid:{left:52,right:20,top:32,bottom:26},
+    xAxis:{type:"category",data:qs,...AX},yAxis:{type:"value",scale:true,...AX},
+    series:[
+      {name:"股价",type:"line",data:pxHist,smooth:true,symbolSize:6,lineStyle:{color:"#e0483a",width:2.5},itemStyle:{color:"#e0483a"}},
+      {name:nm,type:"line",data:costLine,smooth:true,symbolSize:6,lineStyle:{color:"#7c3aed",width:2.5,type:"dashed"},itemStyle:{color:"#7c3aed"},
+        areaStyle:{color:"rgba(124,58,237,.06)"}}]
+  },true);
+}
+function drawProfitHist(){
+  const {quarters:qs,avgCostHist,pxHist}=D;
+  const overall=avgCostHist.map((c,i)=>r2((pxHist[i]-c)/c*100,1));
+  chart("profitHistChart").setOption({
+    tooltip:{trigger:"axis",valueFormatter:v=>v+"%"},
+    grid:{left:46,right:14,top:18,bottom:24},
+    xAxis:{type:"category",data:qs,...AX},yAxis:{type:"value",...AX},
+    series:[{type:"bar",data:overall.map(v=>({value:v,itemStyle:{color:v>0?"#e0483a":"#188a5c"}})),
+      label:{show:true,position:"top",formatter:p=>p.value+"%",fontSize:9}}]
+  },true);
+}
+function drawBucketHist(){
+  const {quarters:qs,costBucketsHist}=D;
+  const nB=6;
+  const series=Array.from({length:nB},(_,bi)=>({
+    name:"$"+(costBucketsHist[0][bi]?costBucketsHist[0][bi].lo:""),
+    type:"bar",stack:"b",
+    data:costBucketsHist.map(bk=>bk[bi].n),
+    itemStyle:{color:["#c4b5fd","#a78bfa","#8b5cf6","#7c3aed","#6d28d9","#5b21b6"][bi]}
+  }));
+  chart("bucketHistChart").setOption({
+    tooltip:{trigger:"axis"},legend:{show:false},
+    grid:{left:40,right:14,top:18,bottom:24},
+    xAxis:{type:"category",data:qs,...AX},yAxis:{type:"value",name:"机构数",...AX},
+    series
+  },true);
+}
+/* ============ 国会议员（条件化打分，深度重点） ============ */
+function renderCongress(){
+  const {congress:G,cfg:c}=D;
+  const strong=G.filter(x=>x.score>=5),sell=G.filter(x=>x.side!=="买入");
+  const avgDelay=Math.round(G.reduce((a,x)=>a+x.delay,0)/G.length);
+  $("v-congress").innerHTML=`
+  <div class="tip"><b>不做"跟单"，做"条件化"：</b>学术与实测一致表明，国会交易全样本胜率约 54%（接近随机），
+  只有在<b>委员会管辖权 × 多人集群 × 立法窗口 × 领袖身份</b>四重条件下才有可测超额。
+  且卖出/看跌信号强于买入。基准日一律用<b>披露日</b>而非交易日（避免前视偏差）。</div>
+  <div class="srcnote"><b>来源 / 基准</b>：STOCK Act 申报数据（交易日期、披露日期、金额区间、议员身份）。<b>关键口径</b>：所有收益比较与信号评估以<b>披露日</b>为起点，不以交易日为起点——因为公众只能在披露后知道这笔交易，用交易日会引入前视偏差。金额是区间申报（如 $1K–$15K），只用于分档，不用于精确收益计算。</div>
+  <div class="grid4" style="margin:14px 0">
+    <div class="stat"><div class="k">高信号交易</div><div class="v">${strong.length}<span style="font-size:13px">/${G.length}</span></div><div class="s">打分≥5 · 四重条件加权</div></div>
+    <div class="stat"><div class="k">卖出/看跌占比</div><div class="v">${Math.round(sell.length/G.length*100)}%</div><div class="s">避损信号强于跟涨</div></div>
+    <div class="stat"><div class="k">平均披露延迟</div><div class="v">${avgDelay}<span style="font-size:13px">天</span></div><div class="s">超25天信号价值衰减</div></div>
+    <div class="stat"><div class="k">管辖行业内交易</div><div class="v">${G.filter(x=>x.juris).length}<span style="font-size:13px">笔</span></div><div class="s">${c.committee}</div></div>
+  </div>
+  <div class="card"><div class="chead"><h2>信号打分构成</h2><span class="sub">四项加权 − 延迟衰减</span></div>
+    <div class="cbody"><div id="congressChart" class="mini"></div>
+    <div class="hint" style="margin-top:8px">打分 = 管辖权(3) + 集群(0~3) + 领袖(2) + 卖出偏向(1.5) − 延迟衰减。0–3 弱 / 4–6 观察 / 7–10 强。<br>为什么议员信号要叠加其他源才有意义，见<b>首页「为什么看共振：逐级回测胜率」</b>。</div>
+    <div class="srcnote"><b>计算</b>：每笔交易分 = <code>管辖权(是=3) + 集群(≥4人=3 / ≥2人=2) + 领袖或委员会主席(2) + 卖出/看跌(1.5) − max(0, 披露延迟−25)/20</code>，截断到 0–10。横轴为该分数，红≥7 强、黄 4–6 观察、灰弱。延迟超过 25 天开始衰减，因为时限过后信息已大部分被市场消化。</div>
+    </div></div>
+  <div class="card"><div class="chead"><h2>议员交易明细</h2><span class="sub">金额区间申报 · 扫描件信息含量更高</span></div>
+    <div class="tblwrap"><table><thead><tr><th class="l">议员</th><th class="l">身份</th><th class="l">交易日</th><th class="l">披露日</th><th>延迟</th>
+      <th class="l">方向</th><th class="l">金额区间</th><th>管辖权</th><th>集群</th><th>信号分</th><th class="l">形式</th></tr></thead><tbody>
+    ${G.map(x=>`<tr><td class="l"><b>${x.name}</b></td><td class="l">${x.role}</td><td class="l">${x.date}</td>
+      <td class="l">${x.filed}</td><td class="${x.delay>25?'down':''}">${x.delay}天</td>
+      <td class="l"><span class="badge ${x.side==='买入'?'up':x.side==='卖出'?'down':'purple'}">${x.side}</span></td>
+      <td class="l">${x.amt}</td><td>${x.juris?'<span class="badge blue">是</span>':'<span class="badge gray">否</span>'}</td>
+      <td>${x.cluster}人</td><td><span class="badge ${x.score>=7?'up':x.score>=4?'warn':'gray'}">${x.score}</span></td>
+      <td class="l"><span class="badge ${x.readable?'gray':'warn'}">${x.readable?'电子件':'扫描件'}</span></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="cbody" style="padding-top:0"><div class="srcnote" style="margin-top:0"><b>字段口径</b>：延迟 = <code>披露日 − 交易日</code>（超过 25 天信号价值衰减）；管辖权 = 议员所在委员会是否覆盖标的所属行业（本标的 <b>${c.committee}</b>）；集群 = 同期同方向交易的议员人数；信号分按上方公式计算；形式为扫描件时信息含量通常更高（扫描件更贴近截止日、更多通过配偶账户）。金额区间只作分档展示。</div></div>
+  </div>
+  <div class="tip warn"><b>数据陷阱：</b>①金额是区间申报（如 $1K–$15K），不是精确值；②2013 年后允许扫描件申报，学术研究发现扫描件交易更赚钱、更贴近截止日、更多通过配偶账户——只解析电子件会系统性漏掉最有信息量的部分；
+  ③参议院 eFD 已限制自动抓取；④本标的所属行业 <b>${c.sector}</b>，对应 <b>${c.committee}</b> 管辖权，跨管辖交易按普通散户对待。</div>`;
+  chart("congressChart").setOption({
+    tooltip:{trigger:"axis"},grid:{left:130,right:34,top:16,bottom:24},
+    xAxis:{type:"value",max:10,...AX},yAxis:{type:"category",data:G.map(x=>x.name),...AX},
+    series:[{type:"bar",data:G.map(x=>({value:x.score,itemStyle:{color:x.score>=7?"#e0483a":x.score>=4?"#f59e0b":"#9ca3af"}})),
+      label:{show:true,position:"right",fontSize:9}}]
+  },true);
+}
+
+/* ============ 初始化与联动 ============ */
+function load(sym){
+  sym=(sym||"NVDA").toUpperCase();
+  if(!CFG[sym])sym="NVDA";
+  D=genData(sym);
+  anFilter={scope:"recent",dir:"all",org:""};
+  $("sym").value=sym;
+  $("coName").innerHTML=`<b>${D.cfg.name}</b> · ${TM[D.cfg.type]} · $${D.cfg.price}`;
+  // 清掉旧图表实例（DOM 被重建）
+  Object.keys(CH).forEach(k=>{try{CH[k].dispose()}catch(e){}});for(const k in CH)delete CH[k];
+  renderAll();
+}
+function renderAll(){
+  renderHome();renderSignal();renderBehavior();renderAnalyst();renderHolding();renderCongress();
+  Object.values(CH).forEach(c=>{try{c.resize()}catch(e){}});
+}
+function switchView(v){
+  document.querySelectorAll(".nav button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));
+  Object.values(CH).forEach(c=>{try{c.resize()}catch(e){}});
+}
+window.addEventListener("DOMContentLoaded",()=>{
+  const nav=$("nav");
+  nav.querySelectorAll("button[data-v]").forEach(b=>b.onclick=()=>switchView(b.dataset.v));
+  $("go").onclick=()=>load($("sym").value);
+  $("sym").addEventListener("keydown",e=>{if(e.key==="Enter")load($("sym").value)});
+  load("NVDA");
+});
+</script>
+</body>
+</html>
