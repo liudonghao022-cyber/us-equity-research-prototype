@@ -144,6 +144,51 @@ td .sub2{font-size:10px;color:var(--dim);display:block}
 .srcnote{margin-top:9px;padding:8px 10px;background:#f8fafc;border:1px dashed var(--line);border-radius:6px;font-size:10.5px;color:#64748b;line-height:1.75}
 .srcnote b{color:#334155}
 .srcnote code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#eef4ff;color:#2563eb;padding:0 4px;border-radius:3px;font-size:10px}
+.calcdemo{margin-top:10px;border:1px solid #e0e7ff;border-radius:7px;background:#fafbff;overflow:hidden}
+.calcdemo summary{cursor:pointer;padding:8px 11px;font-size:12px;font-weight:600;color:#3730a3;background:#eef2ff;user-select:none;list-style:none}
+.calcdemo summary::-webkit-details-marker{display:none}
+.calcdemo summary:before{content:"▸ ";font-size:13px}
+.calcdemo[open] summary:before{content:"▾ "}
+.calcdemo-body{padding:10px 12px}
+.cd-block{font-size:11.5px;color:#334155;line-height:1.75;margin-bottom:9px}
+.cd-block:last-child{margin-bottom:0}
+.cd-hl{background:#eff6ff;border-left:3px solid #2563eb;padding:7px 10px;border-radius:0 5px 5px 0}
+.cd-table{width:100%;border-collapse:collapse;margin:6px 0;font-size:10.5px}
+.cd-table th,.cd-table td{border-bottom:1px solid #e6eaf0;padding:5px 6px;text-align:center;white-space:nowrap}
+.cd-table th{background:#f1f5f9;color:#475569;font-weight:600;font-size:10px}
+.cd-table th.l,.cd-table td.l{text-align:left}
+.cd-table code{background:#eef4ff;color:#2563eb;padding:0 3px;border-radius:3px}
+/* 修正质量判断 + 强度图 */
+.quality{border-radius:8px;padding:10px 12px;margin-top:10px;border:1px solid var(--line);background:#f8fafc}
+.quality.bull{background:#fff5f4;border-color:#fecaca}
+.quality.bear{background:#f2fbf6;border-color:#bbf7d0}
+.quality .qhead{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.quality .qtag{font-size:10px;color:#fff;background:#334155;padding:2px 7px;border-radius:4px}
+.quality .qhead b{font-size:15px;color:#1f2430}
+.quality.bull .qhead b{color:#c5302a}.quality.bear .qhead b{color:#137a52}
+.quality .qscore{font-size:11px;color:#475569;margin-left:auto;font-weight:600}
+.quality .qdesc{font-size:11.5px;color:#334155;margin-top:6px;line-height:1.65}
+.quality .qact{font-size:11.5px;color:#1e40af;margin-top:5px;line-height:1.65;background:rgba(37,99,235,.06);padding:5px 8px;border-radius:5px}
+.qlegend{font-size:10px;color:#94a3b8;line-height:1.7;margin-top:6px}
+.qlegend b{color:#64748b}
+.strength-wrap{margin-top:12px;border-top:1px dashed var(--line);padding-top:9px}
+.sw-title{font-size:11px;color:#475569;font-weight:600;margin-bottom:2px}
+.strcell{display:flex;align-items:center;gap:5px;justify-content:center}
+.strbar{display:inline-block;width:46px;height:7px;background:#eef1f5;border-radius:4px;overflow:hidden}
+.strbar i{display:block;height:100%;border-radius:4px}
+.strnum{font-size:10px;color:#64748b;min-width:18px;text-align:right}
+.dot-top{display:inline-block;width:6px;height:6px;background:#b45309;border-radius:50%;vertical-align:middle;margin-right:4px}
+/* 成本密集区结论条 */
+.costread{border-radius:8px;padding:10px 12px;margin-bottom:10px;border:1px solid #fecaca;background:#fff8f7}
+.costread.bear{background:#f3fbf6;border-color:#bbf7d0}
+.costread .crhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.costread .crtag{font-size:10px;color:#fff;background:#c5302a;padding:2px 7px;border-radius:4px}
+.costread.bear .crtag{background:#137a52}
+.costread .crhead b{font-size:14px;color:#c5302a}
+.costread.bear .crhead b{color:#137a52}
+.costread .crbody{font-size:11.5px;color:#334155;line-height:1.7;margin-top:5px}
+.costread .cract{font-size:11px;color:#475569;margin-top:5px;background:rgba(37,99,235,.05);padding:5px 8px;border-radius:5px;line-height:1.65}
+.costread em{font-style:normal;color:#2563eb;font-weight:600}
 
 .footer{padding:14px 20px;color:var(--dim);font-size:10.5px;text-align:center;border-top:1px solid var(--line)}
 </style>
@@ -348,53 +393,96 @@ function genData(sym){
   d.rule144.cap2=d.rule144.awv*4;
   d.rule144.cap=Math.max(d.rule144.cap1,d.rule144.cap2);
   d.rule144.remain=Math.max(0,d.rule144.cap-d.rule144.sold90);
-  // 5 分析师预期：24 笔修正事件（近 6 个月），按日期倒序；数值修正与评级迁移分开建模
-  const ORGS=["摩根士丹利","高盛","摩根大通","美银","瑞银","花旗"];
-  const WHO=["J. Moore","S. Chen","K. Walsh","A. Patel","R. Kim","T. Clark"];
-  const KINDS=["EPS","TP","EPS","REV","TP","RATING","EPS","TP","REV","TP","RATING","EPS"];
-  const KN={EPS:"EPS",TP:"目标价",REV:"营收"};
+  // ===== 5 预测数据：按数据本质拆成三类 =====
+  // A 一致预期(EPS/REV)=市场共识,无单一分析师; B 综合评级=五档汇总; C 目标价=具体机构/分析师
   const fmtD=dt=>`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}-${String(dt.getDate()).padStart(2,"0")}`;
   const anchor=new Date(2026,10,21);
-  let eNow=r2(c.price/27,2),tNow=r2(c.price*1.06,1),rNow=r2(c.price*3.1,0);
-  d.analyst=Array.from({length:24},(_,i)=>{
-    const day=new Date(anchor.getTime()-(i*8+Math.floor(rnd()*4))*86400000);
-    const kind=KINDS[i%KINDS.length],org=ORGS[i%ORGS.length],who=WHO[i%WHO.length];
-    const sign=rnd()>.42?1:-1,pctChg=r2(sign*(1.2+rnd()*9.5),1);
-    let act,old,neu,val,chg=0,dir=sign,ratingFrom="",ratingTo="";
-    if(kind==="RATING"){
-      ratingFrom=sign>0?"持有":"买入";ratingTo=sign>0?"买入":"持有";
-      act=sign>0?"评级上调":"评级下调";old=ratingFrom;neu=ratingTo;val=ratingTo;
-    }else{
-      const base=kind==="EPS"?eNow:kind==="TP"?tNow:rNow;
-      old=r2(base*(.94+rnd()*.12),kind==="EPS"?2:1);
-      neu=r2(old*(1+pctChg/100),kind==="EPS"?2:1);val=neu;chg=pctChg;
-      act=(sign>0?"上调":"下调")+KN[kind];
-      if(kind==="EPS")eNow=r2(eNow*(1+chg/100*.35),2);
-      if(kind==="TP") tNow=r2(tNow*(1+chg/100*.3),1);
-      if(kind==="REV")rNow=r2(rNow*(1+chg/100*.25),0);
-    }
-    const rating=kind==="RATING"?ratingTo:sign>0?"买入":rnd()>.5?"持有":"卖出";
-    return {date:fmtD(day),org,who,kind,act,type:act,old,neu,val,rating,
-      ratingFrom,ratingTo,chg,chgPct:kind==="RATING"?3+Math.abs(dir):Math.abs(chg),
-      dir,ret:r2(chg*.32,2)};
-  });
-  d.analyst.sort((a,b)=>b.date.localeCompare(a.date));
-  d.cons={eps:eNow,epsPrev:r2(eNow*.92,2),tp:tNow,tpHigh:r2(tNow*1.28,1),tpLow:r2(tNow*.72,1),
-    n:12,buy:Math.round(12+rnd()*18),hold:Math.round(4+rnd()*9),sell:Math.round(rnd()*4)};
-  // 周度一致预期中枢：每 3 笔修正推进一步，供"中枢迁移"图使用
-  const asc=[...d.analyst].sort((a,b)=>a.date.localeCompare(b.date));
-  let eS=r2(eNow*.9,2),tS=r2(tNow*.93,1);
-  const epsTr=[],tpTr=[],breadth=[];
-  for(let w=0;w<8;w++){
-    const grp=asc.slice(w*3,w*3+3);
-    grp.forEach(x=>{
-      if(x.kind==="EPS")eS=r2(eS*(1+x.chg/100*.36),2);
-      if(x.kind==="TP") tS=r2(tS*(1+x.chg/100*.3),1);
-    });
-    epsTr.push(eS);tpTr.push(tS);breadth.push(grp.reduce((s,x)=>s+x.dir,0));
+  const weeks=Array.from({length:8},(_,i)=>i===7?"本周":"W"+(i-7));
+  const rndInt=(a,b)=>Math.round(a+rnd()*(b-a));
+
+  // --- A. 一致预期 EPS / REV：市场一致意见，无具体分析师 ---
+  const eEnd=r2(c.price/27,2),rEnd=r2(c.price*3.1,0);
+  const eStart=r2(eEnd*(.86+rnd()*.06),2),rStart=r2(rEnd*(.87+rnd()*.06),0);
+  const epsSeries=[],revSeries=[];
+  for(let i=0;i<8;i++){
+    const t=i/7;
+    epsSeries.push(r2(eStart+(eEnd-eStart)*t+(rnd()-.5)*eEnd*.012,2));
+    revSeries.push(r2(rStart+(rEnd-rStart)*t+(rnd()-.5)*rEnd*.01,0));
   }
-  d.cons.epsTrend=epsTr;d.cons.tpTrend=tpTr;d.cons.breadth=breadth;
-  d.cons.weeks=Array.from({length:8},(_,i)=>i===7?"本周":"W"+(i-7));
+  epsSeries[7]=eEnd;revSeries[7]=rEnd;
+  d.cons={n:26,fy1:"2026E",fy2:"2027E",
+    eps:eEnd,epsPrev:epsSeries[6],rev:rEnd,revPrev:revSeries[6],
+    epsSeries,revSeries,epsTrend:epsSeries.slice(),weeks:weeks.slice(),
+    tp:r2(c.price*1.06,1)};
+  // 历史超预期：实际 EPS vs 当季一致预期（8 季），正值=超预期
+  d.cons.surprise=Array.from({length:8},(_,i)=>r2((rnd()-.34)*9,1));
+
+  // --- B. 综合评级：超买/买入/中性/卖出/超卖 五档汇总（非个人动作）---
+  const RCLS=["超买","买入","中性","卖出","超卖"];
+  const RCOL={超买:"up",买入:"up",中性:"gray",卖出:"down",超卖:"down"};
+  const RW={超买:5,买入:4,中性:3,卖出:2,超卖:1};
+  const ratingNow={超买:rndInt(3,7),买入:rndInt(10,17),中性:rndInt(4,8),卖出:rndInt(2,5),超卖:rndInt(0,2)};
+  const rscore=o=>r2(RCLS.reduce((s,k)=>s+o[k]*RW[k],0)/Math.max(1,RCLS.reduce((s,k)=>s+o[k],0)),2);
+  const ratingSeries=[];
+  for(let w=0;w<8;w++){
+    const t=w/7,cur={};
+    RCLS.forEach(k=>{cur[k]=Math.max(0,Math.round(ratingNow[k]*(.7+.3*t)+(rnd()-.5)*2))});
+    ratingSeries.push({...cur,score:rscore(cur)});
+  }
+  ratingSeries[7]={...ratingNow,score:rscore(ratingNow)};
+  d.rating={classes:RCLS,color:RCOL,weight:RW,n:RCLS.reduce((s,k)=>s+ratingNow[k],0),
+    dist:ratingNow,distPrev:ratingSeries[0],score:ratingSeries[7].score,scorePrev:ratingSeries[0].score,
+    series:ratingSeries,weeks:weeks.slice()};
+
+  // --- C. 目标价变更：具体机构 + 具体分析师，旧价 → 新价 ---
+  const ORGS=["摩根士丹利","高盛","摩根大通","美银","瑞银","花旗"];
+  const WHO=["J. Moore","S. Chen","K. Walsh","A. Patel","R. Kim","T. Clark"];
+  const TOP=["摩根士丹利","高盛","摩根大通"];
+  let tMid=r2(c.price*1.04,1);
+  d.targetPrices=Array.from({length:24},(_,i)=>{
+    const day=new Date(anchor.getTime()-(i*8+Math.floor(rnd()*4))*86400000);
+    const org=ORGS[i%ORGS.length],who=WHO[i%WHO.length];
+    const sign=rnd()>.4?1:-1,pctChg=r2(sign*(1.5+rnd()*9),1);
+    const old=r2(tMid*(.93+rnd()*.13),1),val=r2(old*(1+pctChg/100),1);
+    const rating=sign>0?(rnd()>.45?"买入":"超买"):(rnd()>.45?"卖出":"超卖");
+    tMid=r2(tMid*(1+pctChg/100*.25),1);
+    return {date:fmtD(day),org,who,old,val,neu:val,chg:pctChg,dir:sign,
+      act:(sign>0?"上调":"下调")+"目标价",rating};
+  });
+  d.targetPrices.sort((a,b)=>b.date.localeCompare(a.date));
+  // 目标价质量：头部机构权重 + 同一分析师反复改口折扣
+  const byWho={};
+  d.targetPrices.forEach(x=>{(byWho[x.who]??=[]).push(x)});
+  Object.values(byWho).forEach(arr=>{
+    arr.sort((a,b)=>a.date.localeCompare(b.date));
+    let flips=0;for(let i=1;i<arr.length;i++)if(arr[i].dir!==arr[i-1].dir)flips++;
+    arr.forEach(x=>{x.flips=flips;x.n=arr.length});
+  });
+  d.targetPrices.forEach(x=>{
+    x.top=TOP.includes(x.org);
+    const mag=Math.min(1,Math.abs(x.chg)/10);
+    const orgW=x.top?1:.82,flipW=x.flips>=2?.62:x.flips===1?.8:1;
+    x.strength=Math.round(mag*orgW*flipW*100);
+    x.cred=x.top&&x.flips<=1?"高":x.flips>=2?"低":"中";
+  });
+  // 目标价中枢与宽度：由具体目标价事件按周反推
+  const tpAsc=[...d.targetPrices].sort((a,b)=>a.date.localeCompare(b.date));
+  let tS=r2(c.price*.94,1);
+  const tpTrend=[],tpBreadth=[],tpSteps=[];
+  for(let w=0;w<8;w++){
+    const grp=tpAsc.slice(w*3,w*3+3),startT=tS,detail=[];
+    grp.forEach(x=>{
+      const beforeT=tS;tS=r2(tS*(1+x.chg/100*.3),1);
+      detail.push({org:x.org,who:x.who,old:x.old,val:x.val,chg:x.chg,beforeT,afterT:tS});
+    });
+    tpSteps.push({startT,endT:tS,detail});
+    tpTrend.push(tS);tpBreadth.push(grp.reduce((s,x)=>s+x.dir,0));
+  }
+  d.cons.tp=r2(d.targetPrices.reduce((s,x)=>s+x.val,0)/d.targetPrices.length,1);
+  d.cons.tpHigh=r2(Math.max(...d.targetPrices.map(x=>x.val))*1.02,1);
+  d.cons.tpLow=r2(Math.min(...d.targetPrices.map(x=>x.val))*.98,1);
+  d.cons.tpTrend=tpTrend;d.cons.tpBreadth=tpBreadth;d.cons.tpSteps=tpSteps;
+  d.cons.tpStart=tpTrend[0];
   // 6 机构持仓成本（核心深度）：8 季度历史序列，成本线 vs 股价，可看演变
   const funds=["Bridgewater","Citadel","Appaloosa","Pershing Sq.","D.E. Shaw","Tudor","Berkshire","Altimeter"];
   const qs=[];for(let y=25;y<=26;y++)for(let q=1;q<=4;q++){if(y===26&&q>3)break;qs.push(`20${y}Q${q}`)}
@@ -402,19 +490,21 @@ function genData(sym){
   // 股价历史：从低位走到当前价（末季锚定现价）
   d.pxHist=qs.map((_,i)=>r2(c.price*(.62+.38*i/(qs.length-1)),2));
   d.pxHist[d.pxHist.length-1]=c.price;
-  // 每家机构逐季：持股、累计平均成本（增持摊新成本/减持成本不变）、当季VWAP、浮动盈亏
+  // 每家机构逐季：持股、累计平均成本（增持摊新成本/减持成本不变）、当季VWAP、季度股数变化、浮动盈亏
   d.holdHist=funds.map((f,fi)=>{
     const style=fi<3?"集中低换手":fi<6?"多策略":"指数/被动";
     let shares=Math.round((3+rnd()*22)*1e4),cost=r2(c.price*(.58+rnd()*.2),2);
     const series=qs.map((q,qi)=>{
+      let delta=0,vwap=null;
       if(qi>0){
-        const vwap=r2(d.pxHist[qi-1]*(.95+rnd()*.1),2);
-        const delta=Math.round((rnd()-.42)*shares*.4);
+        vwap=r2(d.pxHist[qi-1]*(.95+rnd()*.1),2); // 当季成交均价：既用于推成本，也用于示例，保持同源
+        delta=Math.round((rnd()-.42)*shares*.4);
         const ns=Math.max(0,shares+delta);
         if(delta>0&&ns>0)cost=r2((shares*cost+delta*vwap)/ns,2); // 只有买入改变成本
         shares=ns;
       }
-      return {q,shares:Math.round(shares),cost,vwap:r2(c.price*(.6+qi*.05),2),
+      return {q,shares:Math.round(shares),cost,
+        vwap:vwap??r2(d.pxHist[qi]*.96,2),delta, // 首季无交易，vwap 仅作展示占位
         float:r2((d.pxHist[qi]-cost)/cost*100,2)};
     });
     return {fund:f,style,series};
@@ -652,7 +742,7 @@ function renderConflict(){
     </div>`).join("");
 }
 function renderHomeTimeline(){
-  const {congress,form4,holdings,analyst,signals}=D;
+  const {congress,form4,holdings,targetPrices,signals}=D;
   const series=[
     {name:"国会议员",data:congress.map(x=>({name:x.name,value:[x.date,x.score]}))},
     {name:"内部人交易",data:form4.map(x=>({name:x.fund||x.role||"Form4",value:[x.date,x.inPlan?2:5]}))}
@@ -661,7 +751,7 @@ function renderHomeTimeline(){
   const all=[];
   congress.forEach(x=>all.push({value:[x.date,4],name:"国会",score:x.score,side:x.side}));
   form4.forEach((x,i)=>all.push({value:[x.date,3],name:"内部人",score:x.inPlan?2:5,side:x.inPlan?"计划内":"自主"}));
-  analyst.slice(0,6).forEach((x,i)=>all.push({value:[x.date,2],name:"分析师",score:Math.abs(x.chgPct||3),side:x.act}));
+  targetPrices.slice(0,6).forEach((x,i)=>all.push({value:[x.date,2],name:"分析师",score:x.strength/10,side:x.act}));
   signals.slice(0,8).forEach(x=>all.push({value:[x.date,1],name:"技术信号",score:x.score/10,side:x.r10>0?"正收益":"负收益"}));
   const cats=["技术信号","分析师","内部人交易","国会议员"];
   chart("homeTimeline").setOption({
@@ -1053,123 +1143,226 @@ function renderGates(){
     <span class="badge ${bc}" style="flex-shrink:0">${bt}</span>
     <div><b style="font-size:12px">${x.t} <span class="badge gray" style="font-size:9px">${x.tag}</span></b><div class="hint">${x.s}</div></div></div>`}).join("");
 }
-/* ============ 分析师预期：先看变化，再看明细 ============ */
+/* ============ 分析师预测：按数据本质分三类 ============
+   A 一致预期(EPS/REV)=市场共识,无具体分析师; B 综合评级=五档汇总; C 目标价=具体机构/分析师 */
 const RECENT_DAYS=60;
-let anFilter={scope:"recent",dir:"all",org:""};
-function analystRecent(){
-  const last=new Date(D.analyst[0].date).getTime();
-  return D.analyst.filter(x=>(last-new Date(x.date).getTime())/86400000<=RECENT_DAYS);
+let tpFilter={scope:"recent",dir:"all",org:""};
+function tpRecent(){
+  const last=new Date(D.targetPrices[0].date).getTime();
+  return D.targetPrices.filter(x=>(last-new Date(x.date).getTime())/86400000<=RECENT_DAYS);
 }
-function sumChg(arr,kind){return r2(arr.filter(x=>x.kind===kind).reduce((s,x)=>s+x.chg,0),1)}
-function kindBadge(kind){
-  return kind==="EPS"?"blue":kind==="TP"?"cyan":kind==="REV"?"purple":"warn";
+function ratingWord(v){
+  return v>=4.4?"超买居多":v>=3.8?"买入占优":v>=3.1?"中性偏多":v>=2.4?"卖出偏多":"超卖居多";
 }
+function credBadge(x){
+  return `<span class="badge ${x.cred==="高"?"up":x.cred==="低"?"warn":"gray"}" title="${x.top?"头部机构":"一般机构"} · 该分析师改口 ${x.flips} 次">${x.cred}</span>`;
+}
+
 function renderAnalyst(){
-  const {analyst,cfg:c,cons}=D;
-  const recent=analystRecent();
-  const epsChg=sumChg(recent,"EPS"),tpChg=sumChg(recent,"TP");
-  const ups=recent.filter(x=>x.dir>0).length,downs=recent.filter(x=>x.dir<0).length;
-  const flat=recent.length-ups-downs;
-  const rUp=recent.filter(x=>x.kind==="RATING"&&x.dir>0).length;
-  const rDown=recent.filter(x=>x.kind==="RATING"&&x.dir<0).length;
-  const bull=(epsChg>0&&tpChg>0)||(ups-downs>=3)||(rUp>rDown&&epsChg>=0);
-  const bear=(epsChg<0&&tpChg<0)||(downs-ups>=3)||(rDown>rUp&&epsChg<=0);
-  const vd=bull?"bull":bear?"bear":"mix";
-  const vdTxt=bull?"预期上修 · 偏多":bear?"预期下修 · 偏空":"多空分歧 · 中性";
-  const numericRecent=recent.filter(x=>x.kind!=="RATING");
-  const best=numericRecent.length?numericRecent.reduce((a,x)=>Math.abs(x.chg)>Math.abs(a.chg)?x:a):null;
-  // 评级迁移：由当前分布倒推近 60 天的评级动作
-  const now={buy:cons.buy,hold:cons.hold,sell:cons.sell};
-  const prev={...now};
-  recent.filter(x=>x.kind==="RATING").forEach(x=>{
-    if(x.dir>0){prev.buy--;prev.hold++}else{prev.sell--;prev.hold++}
-  });
-  prev.buy=Math.max(0,prev.buy);prev.sell=Math.max(0,prev.sell);
-  const evtRows=analyst.slice(0,8).map(x=>{
-    const rate=x.kind==="RATING";
-    return `<div class="evtrow" data-org="${x.org}">
-      <span class="mut">${x.date.slice(5)}</span><span><b>${x.org}</b></span>
-      <span><span class="badge ${kindBadge(x.kind)}">${x.act}</span> <span class="mut">${rate?x.ratingFrom+" → "+x.ratingTo:x.old+" → "+x.val}</span></span>
-      <span class="delta ${cls(rate?x.dir:x.chg)}">${rate?(x.dir>0?"↑ 升档":"↓ 降档"):pct(x.chg)}</span></div>`;
-  }).join("");
+  const {cons,cfg:c,rating,targetPrices:TP}=D;
+  // A 一致预期
+  const eps8=r2((cons.epsSeries[7]-cons.epsSeries[0])/cons.epsSeries[0]*100,2);
+  const rev8=r2((cons.revSeries[7]-cons.revSeries[0])/cons.revSeries[0]*100,2);
+  // B 综合评级
+  const rs=rating.score,rsChg=r2(rs-rating.scorePrev,2);
+  // C 目标价
+  const tpd=tpRecent();
+  const tUp=tpd.filter(x=>x.dir>0).length,tDn=tpd.filter(x=>x.dir<0).length;
+  const tpSpace=r2((cons.tp-c.price)/c.price*100,1);
+  const tp8=r2((cons.tpTrend[7]-cons.tpTrend[0])/cons.tpTrend[0]*100,2);
+  const best=tpd.length?tpd.reduce((a,x)=>Math.abs(x.chg)>Math.abs(a.chg)?x:a):null;
+  // 三类方向是否共振：① EPS+REV 一致预期(同一类) ② 综合评级 ③ 目标价
+  const dirs=[((eps8+rev8)/2)>0?1:-1,rs>=3.1?1:-1,tpSpace>3?1:-1];
+  const agree=dirs.filter(x=>x>0).length;
+  const vd=agree>=3?"bull":agree<=1?"bear":"mix";
+  const vdTxt=agree>=3?"三类预测共振向上 · 偏多":agree<=1?"三类预测共振向下 · 偏空":"三类预测分歧 · 中性";
+
+  // ===== 一致预期"算给你看"：强调是 26 家机构平均，不是某位分析师 =====
+  const consDemo=`
+  <details class="calcdemo"><summary>🧮 算给你看：一致预期是怎么来的（为什么没有分析师名字）</summary>
+    <div class="calcdemo-body">
+      <div class="cd-block"><b>① 它是什么：</b>一致预期 = <b>${cons.n} 家机构对同一财年 EPS 预测的平均值</b>。它是市场共识，<b>不属于任何单一分析师</b>——所以这一块没有机构名、没有分析师名，也不存在"某人上调 EPS"这种说法。</div>
+      <div class="cd-block cd-hl"><b>② 怎么算：</b>本周一致预期 EPS = <code>Σ(各机构 EPS 预测) ÷ ${cons.n}</code> = <b>$${cons.eps}</b>（${cons.fy1}）。营收同理 = <b>$${cons.rev}</b>。图上每个点都是当周重新汇总的均值。</div>
+      <div class="cd-block"><b>③ 修正%怎么来：</b>8 周修正 = <code>(本周 $${cons.epsSeries[7]} − 8周前 $${cons.epsSeries[0]}) ÷ $${cons.epsSeries[0]} × 100</code> = <b>${pct(eps8)}</b>。这正是顶部"EPS 一致预期"卡的数字。</div>
+      <div class="cd-block"><b>④ 怎么用：</b>一致预期<b>被上修</b>代表卖方群体在整体变乐观，比"某一家上调"更有分量。把它和财报实际值相减 = <b>EPS Surprise</b>（下方历史超预期图），这是事件驱动模型的核心输入。</div>
+    </div></details>`;
+
+  // ===== 综合评级"算给你看" =====
+  const rt=rating.dist,total=rating.n;
+  const num=rating.classes.reduce((s,k)=>s+rt[k]*rating.weight[k],0);
+  const ratingDemo=`
+  <details class="calcdemo"><summary>🧮 算给你看：综合评级分怎么算出来的</summary>
+    <div class="calcdemo-body">
+      <div class="cd-block"><b>① 它是什么：</b>综合评级 = 把覆盖本股的机构给出的评级归成五档（超买/买入/中性/卖出/超卖），<b>统计每档家数</b>，不是某一位分析师的单独评级。</div>
+      <div class="cd-block cd-hl"><b>② 五档赋分：</b>超买=5、买入=4、中性=3、卖出=2、超卖=1。综合评级分 = <code>Σ(档位家数 × 分值) ÷ 总家数</code>
+        = <code>(${rating.classes.map(k=>rt[k]+"×"+rating.weight[k]).join(" + ")})</code> ÷ ${total}
+        = <b>${num} ÷ ${total} = ${rating.score}</b> 分。</div>
+      <div class="cd-block"><b>③ 怎么读：</b>${rating.score} 分 → <b>${ratingWord(rating.score)}</b>（≥3.8 偏多 / 2.4–3.8 中性 / &lt;2.4 偏空）。当前 8 周变化 <b class="${cls(rsChg)}">${rsChg>=0?"+":""}${rsChg} 分</b>，${rsChg>0?"评级重心在往乐观端移":"评级重心在往谨慎端移"}。</div>
+    </div></details>`;
+
+  // ===== 目标价"算给你看"：本周 3 笔真实事件推中枢 =====
+  const tpStep=D.cons.tpSteps[D.cons.tpSteps.length-1];
+  const tpDemo=`
+  <details class="calcdemo"><summary>🧮 算给你看：目标价变动%与中枢怎么算（含具体分析师）</summary>
+    <div class="calcdemo-body">
+      <div class="cd-block"><b>① 单笔变动%：</b>拿最近一笔 <b>${TP[0].org} ${TP[0].who}</b> 举例，目标价 <b>$${TP[0].old} → $${TP[0].val}</b>，
+        <code>(${TP[0].val} − ${TP[0].old}) ÷ ${TP[0].old} × 100 = <b>${pct(TP[0].chg)}</b></code>。</div>
+      <div class="cd-block"><b>② 本周 ${tpStep.detail.length} 笔目标价调整</b>，逐笔记入一致目标价中枢（起点 $${tpStep.startT}）：
+        <table class="cd-table"><thead><tr><th class="l">机构 · 分析师</th><th>旧 → 新</th><th>变动</th><th>中枢</th></tr></thead><tbody>
+        ${tpStep.detail.map(e=>`<tr><td class="l">${e.org} ${e.who}</td><td>$${e.old} → $${e.val}</td>
+          <td class="${cls(e.chg)}">${pct(e.chg)}</td><td>$${e.beforeT} → <b>$${e.afterT}</b></td></tr>`).join("")}
+        </tbody></table>
+        周末中枢 = <b>$${tpStep.endT}</b>，就是"目标价中枢 8 周"图上本周那个点（中枢按 <code>×(1+变动%×0.30)</code> 传导，是经验衰减权重）。</div>
+      <div class="cd-block cd-hl"><b>③ 与分析师/评级的差别：</b>只有<b>目标价</b>这张表里有具体机构和分析师名字，因为它是一对一给出的具体数字；EPS/REV 是几十家预测的均值、评级是几家评级的分档汇总——它们天生是"市场共识"，没有单一行为人。</div>
+    </div></details>`;
+
+  // 事件流：只列目标价变更
+  const evtRows=TP.slice(0,8).map(x=>`<div class="evtrow" data-org="${x.org}">
+    <span class="mut">${x.date.slice(5)}</span><span><b>${x.org}</b> <span class="mut">${x.who}</span></span>
+    <span><span class="badge cyan">${x.act}</span> <span class="mut">$${x.old} → $${x.val}</span></span>
+    <span class="delta ${cls(x.chg)}">${pct(x.chg)}</span></div>`).join("");
+
   $("v-analyst").innerHTML=`
   <div class="chghero">
     <div class="top">
       <div class="verdict ${vd}">${vdTxt}</div>
-      <div class="chgsent">最近 <b>${RECENT_DAYS} 天</b>共 <b>${recent.length}</b> 笔修正：上调 <b class="up">${ups}</b> / 下调 <b class="down">${downs}</b>${flat?` / 维持 ${flat}`:""}；
-      EPS 预期累计 <b class="${cls(epsChg)}">${pct(epsChg)}</b>、目标价中枢 <b class="${cls(tpChg)}">${pct(tpChg)}</b>；评级净 <b class="${cls(rUp-rDown)}">${rUp-rDown>=0?"+":""}${rUp-rDown}</b> 档。
-      ${best?`幅度最大：<b>${best.org} ${best.act} ${pct(best.chg)}</b>`:""}</div>
+      <div class="chgsent">EPS 一致预期 <b class="${cls(eps8)}">${pct(eps8)}</b> · 营收一致预期 <b class="${cls(rev8)}">${pct(rev8)}</b> · 综合评级 <b>${rating.score}</b> 分（${ratingWord(rating.score)}）· 一致目标价 <b>$${cons.tp}</b>（空间 <b class="${cls(tpSpace)}">${pct(tpSpace)}</b>）。三类中 <b>${agree}/3</b> 同向。</div>
     </div>
     <div class="chgkpi">
-      <div><div class="k">EPS 预期修正 · 近${RECENT_DAYS}天</div><div class="v ${cls(epsChg)}">${pct(epsChg)}</div><div class="s">${recent.filter(x=>x.kind==="EPS").length} 笔 · 一致预期 ${cons.eps}</div></div>
-      <div><div class="k">目标价中枢修正 · 近${RECENT_DAYS}天</div><div class="v ${cls(tpChg)}">${pct(tpChg)}</div><div class="s">现价 $${c.price} · 中枢 $${cons.tp}（${pct(r2((cons.tp-c.price)/c.price*100,2))}空间）</div></div>
-      <div><div class="k">修正宽度</div><div class="v ${cls(ups-downs)}">${ups-downs>=0?"+":""}${ups-downs}</div><div class="s">上调 ${ups} − 下调 ${downs} · 看方向一致性</div></div>
-      <div><div class="k">最大单次变化</div><div class="v ${best?cls(best.chg):""}" style="font-size:14px">${best?best.org+" "+best.act:"—"}</div><div class="s ${best?cls(best.chg):""}">${best?pct(best.chg):"—"}</div></div>
+      <div><div class="k">EPS 一致预期（8周）</div><div class="v ${cls(eps8)}">$${cons.eps}</div><div class="s">修正 ${pct(eps8)} · ${cons.n} 家机构共识</div></div>
+      <div><div class="k">营收一致预期（8周）</div><div class="v ${cls(rev8)}">$${cons.rev}</div><div class="s">修正 ${pct(rev8)} · ${cons.fy1}</div></div>
+      <div><div class="k">综合评级分</div><div class="v ${cls(rsChg)}" style="font-size:18px">${rating.score}<span style="font-size:11px">/5</span></div><div class="s">${ratingWord(rating.score)} · ${rsChg>=0?"+":""}${rsChg} 分/8周</div></div>
+      <div><div class="k">一致目标价</div><div class="v">$${cons.tp}</div><div class="s ${cls(tpSpace)}">空间 ${pct(tpSpace)} · 近60天上调${tUp}/下调${tDn}</div></div>
     </div>
-    <div class="srcnote"><b>口径 / 来源</b>：原型按股票代码确定性生成修正事件（真实接入对应分析师修正库、I/B/E/S 一致预期与评级汇总）。窗口 = 最新修正日往前 <code>${RECENT_DAYS} 天</code>；<code>上调笔数 − 下调笔数</code> 只看方向，<code>EPS / 目标价累计修正 = Σ同期同类事件 (新值−旧值)/旧值</code>；评级净档 = 同期评级上调 − 下调。判断规则见页尾深度逻辑。</div>
+    <div class="srcnote"><b>三类数据本质不同：</b>① <b>EPS / 营收</b>是 ${cons.n} 家机构预测的<b>均值</b>（市场共识，无个人）；② <b>评级</b>是各家评级分五档后的<b>汇总分布</b>；③ <b>目标价</b>才是具体机构 + 分析师给的具体数字。原型按股票代码确定性生成（真实接入对应一致预期库、评级汇总与目标价调整库）。</div>
   </div>
-  <div class="card"><div class="chead"><h2>最近 6 笔变化 · 旧值 → 新值</h2><span class="sub">统一按变动百分比对齐，红=上修 / 绿=下修；空心圈为旧值，实心圈为新值</span></div>
-    <div class="cbody"><div id="chgDumb" class="mini-lg"></div>
-      <div class="srcnote"><b>来源</b>：最近 6 笔分析师修正事件（按日期倒序）。<b>计算</b>：旧值统一映射到 <code>100</code>，新值 = <code>100 + 变动%</code>，所以不同量纲的指标能同屏比较；空心圆=旧值，实心圆=新值，红=上修、绿=下修。评级事件本身没有数值幅度，按 <code>上调 +5% / 下调 −5%</code> 作为“档位强度”绘点，仅用于对齐，不是真实涨跌幅。</div>
+
+  <div class="card"><div class="chead"><h2>A · EPS / 营收一致预期</h2><span class="sub">市场一致意见 · ${cons.n} 家机构汇总 · 无具体分析师</span></div>
+    <div class="cbody">
+      <div class="grid2">
+        <div class="card" style="box-shadow:none"><div class="chead"><h2>EPS 一致预期 · 8 周</h2></div><div class="cbody"><div id="anEpsCons" class="mini"></div></div></div>
+        <div class="card" style="box-shadow:none"><div class="chead"><h2>营收一致预期 · 8 周</h2></div><div class="cbody"><div id="anRevCons" class="mini"></div></div></div>
+      </div>
+      <div class="srcnote"><b>口径</b>：每点 = 当周 ${cons.n} 家机构预测的<b>平均值</b>（I/B/E/S、FactSet 类一致预期），不是某位分析师给的数。8 周修正 = <code>(本周−8周前)/8周前</code>。 consensus 只表示"群体观点"，因此没有机构/分析师字段。</div>
+      ${consDemo}
     </div></div>
-  <div class="grid2">
-    <div class="card"><div class="chead"><h2>修正宽度 · 周度</h2><span class="sub">连续同向才叫趋势</span></div>
-      <div class="cbody"><div id="anBreadth" class="mini"></div>
-        <div class="srcnote"><b>来源</b>：24 笔修正事件按时间每 3 笔分为一周，共 8 周（W-7 → 本周）。<b>计算</b>：红柱 = 当周上调笔数（方向&gt;0），绿柱 = 当周下调笔数（方向&lt;0），蓝线 = <code>净宽度 = 上调笔数 − 下调笔数</code>。净宽度连续 3 周同向才算趋势，单周 ±1 多半是噪声。</div>
+
+  <div class="card" style="margin-top:14px"><div class="chead"><h2>A2 · 历史超预期（Surprise）</h2><span class="sub">实际 EPS − 一致预期 · 8 季</span></div>
+    <div class="cbody"><div id="anSurprise" class="mini"></div>
+      <div class="srcnote"><b>计算</b>：<code>超预期% = (财报实际 EPS − 财报前一致预期) / |一致预期| × 100</code>，红=超预期、绿=低于预期。一致预期来自上方 A 模块，实际值来自财报（10-Q / 6-K）。<b>怎么用</b>：连续多季正超预期 + 一致预期被上修 = 强信号；若一致预期在上修但实际开始不及预期，是见顶预警。</div>
+    </div></div>
+
+  <div class="card" style="margin-top:14px"><div class="chead"><h2>B · 综合评级分布</h2><span class="sub">超买 / 买入 / 中性 / 卖出 / 超卖 · 各家汇总</span></div>
+    <div class="cbody">
+      <div class="grid2">
+        <div><div id="anRatingMix" class="mini-lg"></div></div>
+        <div><div id="anRatingScore" class="mini-lg"></div></div>
+      </div>
+      <div class="srcnote"><b>口径</b>：左图 = 五档评级的机构家数（现在 vs 8 周前），右图 = 综合评级分 <code>Σ(家数×分值)/总家数</code>（超买5→超卖1）的 8 周轨迹。评级是<b>汇总分布</b>，不是某个分析师的单独动作；分析师评级变更明细属另一数据源，本页不混用。</div>
+      ${ratingDemo}
+    </div></div>
+
+  <div class="card" style="margin-top:14px"><div class="chead"><h2>C · 目标价变更（具体机构 · 分析师）</h2><span class="sub">只有这一类才有个股分析师的旧价 → 新价</span></div>
+    <div class="cbody" style="padding-bottom:0">
+      <div class="srcnote" style="margin-top:0"><b>来源</b>：个股目标价调整事件（机构、分析师、日期、旧目标价、新目标价、其评级）。<b>计算</b>：变动% = <code>(新价−旧价)/旧价×100</code>；中枢 = 每周各笔按 <code>×(1+变动%×0.30)</code> 传导。近 ${RECENT_DAYS} 天上调 ${tUp} / 下调 ${tDn}${best?`，最大单笔 <b>${best.org} ${pct(best.chg)}</b>`:""}。</div>
+      <div id="tpQuality"></div>
+      <div class="strength-wrap"><div class="sw-title">修正强度 · 谁在真动手（越远离中线 = 幅度越大，红=上调 / 绿=下调，浅色=可信度低）</div><div id="tpStrength" class="mini"></div></div>
+    </div></div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="card"><div class="chead"><h2>C1 · 最近 6 笔目标价 · 旧 → 新</h2><span class="sub">统一按变动%对齐，红=上调 / 绿=下调</span></div>
+      <div class="cbody"><div id="tpDumb" class="mini-lg"></div>
+        <div class="srcnote"><b>计算</b>：旧价映射到 <code>100</code>，新价 = <code>100+变动%</code>，不同目标价可直接横向比较；空心=旧价、实心=新价。</div>
       </div></div>
-    <div class="card"><div class="chead"><h2>一致预期中枢迁移</h2><span class="sub">EPS 与 target price 中枢的 8 周轨迹</span></div>
-      <div class="cbody"><div id="anCenter" class="mini"></div>
-        <div class="srcnote"><b>来源</b>：由同一批修正事件反推，<b>不是券商公布的真实一致预期</b>。<b>计算</b>：起点 = 当前 EPS / 目标价 × <code>0.9 / 0.93</code>；每周遍历该周 3 笔事件，EPS 中枢按 <code>中枢 × (1 + 事件变动% × 0.36)</code> 推进，目标价中枢按 <code>×(1 + 变动% × 0.30)</code> 推进。两个系数是修正传导到一致预期的经验衰减权重，用于看方向，不用于精确估值。</div>
+    <div class="card"><div class="chead"><h2>C2 · 目标价中枢 8 周</h2><span class="sub">由上方具体事件汇总推动</span></div>
+      <div class="cbody"><div id="tpCenter" class="mini-lg"></div>
+        <div class="srcnote"><b>计算</b>：起点 = 当前一致目标价 × <code>0.94</code>，每周按该周目标价变动 × <code>0.30</code> 衰减权重推进，得 8 周中枢（W-7 → 本周）。中枢上移=卖方整体抬价。</div>
+        ${tpDemo}
       </div></div>
   </div>
-  <div class="grid2">
-    <div class="card"><div class="chead"><h2>评级分布迁移</h2><span class="sub">近 ${RECENT_DAYS} 天前 → 现在</span></div>
-      <div class="cbody"><div id="anRating" class="mini"></div>
-        <div class="srcnote"><b>来源</b>：现在 = 一致预期汇总的买/持/卖家数；${RECENT_DAYS} 天前 = 由同期评级事件反向倒推。<b>计算</b>：每笔“评级上调”让 ${RECENT_DAYS} 天前的 <code>买入 −1、持有 +1</code>；每笔“评级下调”让 <code>卖出 −1、持有 +1</code>。两柱之差就是这段时间评级迁移的净结果（已做非负截断）。</div>
-      </div></div>
-    <div class="card"><div class="chead"><h2>最近修正事件流</h2><span class="sub">点击任一行，在下方明细中定位该机构</span></div>
-      <div class="cbody"><div class="evtlist" id="anEvents">${evtRows}</div>
-        <div class="srcnote"><b>来源</b>：修正事件流按日期倒序取前 8 笔。<b>计算</b>：数值类显示 <code>旧值 → 新值</code> 与 <code>(新值−旧值)/旧值</code>；评级类显示 <code>原评级 → 新评级</code> 与升/降档，不计算百分比。点击某行会按该机构筛选下方明细表。</div>
-      </div></div>
-  </div>
-  <div class="card"><div class="chead"><h2>预测变更明细</h2><span class="sub">EPS / 营收 / 目标价 / 评级 · 含机构与分析师</span>
+
+  <div class="card" style="margin-top:14px"><div class="chead"><h2>C3 · 最近调整事件流</h2><span class="sub">点击任一行，在下方明细定位该机构</span></div>
+    <div class="cbody"><div class="evtlist" id="tpEvents">${evtRows}</div>
+      <div class="srcnote"><b>来源</b>：目标价调整事件按日期倒序取前 8 笔，含具体机构、分析师、旧价→新价与变动%。点击某行按该机构筛选下方明细。</div>
+    </div></div>
+
+  <div class="card" style="margin-top:14px"><div class="chead"><h2>C4 · 目标价变更明细</h2><span class="sub">机构 · 分析师 · 旧价 → 新价 · 强度 · 可信度</span>
     <div class="r filterbar">
       <button data-scope="recent">近${RECENT_DAYS}天</button><button data-scope="all">全部</button>
       <button data-dir="up">只看上调</button><button data-dir="down">只看下调</button><button id="anClear">清除</button>
     </div></div>
-    <div class="cbody" style="padding-bottom:0">
-      <div class="srcnote" style="margin-top:0"><b>来源</b>：分析师个股修正事件（机构、分析师、日期、动作、旧值/新值）。<b>计算</b>：数值类变动% = <code>(新值 − 旧值) / 旧值 × 100</code>；评级类不计算百分比，只标记 <code>↑升档 / ↓降档</code> 与评级变化。默认按日期倒序，可切换近 ${RECENT_DAYS} 天 / 全部，并按方向或机构筛选。</div>
-      <div id="anFilterInfo" style="padding-top:8px"></div>
-    </div>
-    <div class="tblwrap" id="anTableWrap"></div></div>
-  <div class="tip"><b>深度逻辑：</b>预期数据不是用来"看目标价"的，是用来算<b>惊喜的基准</b>。
-  实际 EPS 来自财报（10-Q / 6-K），预期来自这里，两者之差 = EPS Surprise，是事件驱动模型的核心输入。
-  顺序是：<b>修正方向 → 中枢迁移 → EPS Surprise → Forward PE 重估</b>。单笔目标价只是噪声，连续同向修正才是信号。</div>`;
-  renderAnalystTable();
-  $("anEvents").querySelectorAll(".evtrow").forEach(el=>el.onclick=()=>{
-    anFilter.org=el.dataset.org;anFilter.scope="all";anFilter.dir="all";
-    renderAnalystTable();$("anTableWrap").scrollIntoView({behavior:"smooth",block:"start"});
+    <div class="cbody" style="padding-bottom:0"><div id="tpFilterInfo" style="padding-top:2px"></div></div>
+    <div class="tblwrap" id="tpTableWrap"></div></div>
+
+  <div class="tip"><b>三类数据怎么配合判断：</b>① <b>一致预期</b>看群体方向（上修/下修）与财报兑现（Surprise），是基本面共识；
+  ② <b>综合评级</b>看分布重心是否往超买/超卖端迁移，是情绪与立场；③ <b>目标价</b>看具体机构和分析师的动作与可信度，是个体行为。
+  三者<b>共振</b>时信号最强；分歧时（如一致预期上修但评级转谨慎）往往意味着估值争议，宜等财报兑现再定。</div>`;
+
+  renderTPTable();
+  // 事件流点击定位
+  $("tpEvents").querySelectorAll(".evtrow").forEach(el=>el.onclick=()=>{
+    tpFilter.org=el.dataset.org;tpFilter.scope="all";tpFilter.dir="all";
+    renderTPTable();$("tpTableWrap").scrollIntoView({behavior:"smooth",block:"start"});
   });
   document.querySelectorAll(".filterbar [data-scope]").forEach(b=>b.onclick=()=>{
-    anFilter.scope=b.dataset.scope;anFilter.org="";renderAnalystTable();
+    tpFilter.scope=b.dataset.scope;tpFilter.org="";renderTPTable();
   });
   document.querySelectorAll(".filterbar [data-dir]").forEach(b=>b.onclick=()=>{
-    anFilter.dir=anFilter.dir===b.dataset.dir?"all":b.dataset.dir;renderAnalystTable();
+    tpFilter.dir=tpFilter.dir===b.dataset.dir?"all":b.dataset.dir;renderTPTable();
   });
-  $("anClear").onclick=()=>{anFilter={scope:"recent",dir:"all",org:""};renderAnalystTable()};
-  // 哑铃图：最近 6 笔，统一映射为相对 100 的百分比变化
-  const evs=analyst.slice(0,6);
-  const dvals=evs.map(x=>x.kind==="RATING"?x.dir*5:x.chg);
+  $("anClear").onclick=()=>{tpFilter={scope:"recent",dir:"all",org:""};renderTPTable()};
+
+  // A 一致预期：EPS / REV 两条轨迹 + 历史超预期
+  chart("anEpsCons").setOption({
+    tooltip:{trigger:"axis",valueFormatter:v=>"$"+v},grid:{left:38,right:12,top:16,bottom:22},
+    xAxis:{type:"category",data:cons.weeks,...AX},yAxis:{type:"value",scale:true,...AX},
+    series:[{type:"line",data:cons.epsSeries,smooth:true,symbolSize:6,
+      lineStyle:{color:"#2563eb",width:2},itemStyle:{color:"#2563eb"},areaStyle:{color:"rgba(37,99,235,.08)"}}]
+  },true);
+  chart("anRevCons").setOption({
+    tooltip:{trigger:"axis",valueFormatter:v=>"$"+v},grid:{left:44,right:12,top:16,bottom:22},
+    xAxis:{type:"category",data:cons.weeks,...AX},yAxis:{type:"value",scale:true,...AX},
+    series:[{type:"line",data:cons.revSeries,smooth:true,symbolSize:6,
+      lineStyle:{color:"#7c3aed",width:2},itemStyle:{color:"#7c3aed"},areaStyle:{color:"rgba(124,58,237,.08)"}}]
+  },true);
+  chart("anSurprise").setOption({
+    tooltip:{trigger:"axis",valueFormatter:v=>v+"%"},grid:{left:42,right:14,top:16,bottom:22},
+    xAxis:{type:"category",data:Array.from({length:8},(_,i)=>"Q"+(i+1)),...AX},yAxis:{type:"value",...AX},
+    series:[{type:"bar",data:cons.surprise.map(v=>({value:v,itemStyle:{color:v>0?"#e0483a":"#188a5c"}})),
+      label:{show:true,position:"top",formatter:p=>p.value+"%",fontSize:9}}]
+  },true);
+
+  // B 综合评级：五档分布 + 评级分轨迹
+  chart("anRatingMix").setOption({
+    tooltip:{trigger:"axis"},legend:{data:["8周前","现在"],top:0,textStyle:{fontSize:10}},
+    grid:{left:36,right:12,top:28,bottom:22},
+    xAxis:{type:"category",data:rating.classes,...AX},yAxis:{type:"value",...AX},
+    series:[
+      {name:"8周前",type:"bar",data:rating.classes.map(k=>rating.distPrev[k]),itemStyle:{color:"#cbd5e1"}},
+      {name:"现在",type:"bar",label:{show:true,position:"top",fontSize:9},
+        data:rating.classes.map(k=>({value:rating.dist[k],itemStyle:{color:k==="超买"?"#b91c1c":k==="买入"?"#e0483a":k==="中性"?"#9ca3af":k==="卖出"?"#188a5c":"#047857"}}))}
+    ]
+  },true);
+  chart("anRatingScore").setOption({
+    tooltip:{trigger:"axis",valueFormatter:v=>Number(v).toFixed(2)+" 分"},
+    grid:{left:36,right:14,top:22,bottom:22},
+    xAxis:{type:"category",data:rating.weeks,...AX},yAxis:{type:"value",min:1,max:5,interval:1,...AX},
+    series:[{type:"line",data:rating.series.map(x=>x.score),smooth:true,symbolSize:6,
+      lineStyle:{color:"#2563eb",width:2},itemStyle:{color:"#2563eb"},areaStyle:{color:"rgba(37,99,235,.08)"},
+      markLine:{silent:true,symbol:"none",lineStyle:{color:"#9ca3af",type:"dashed"},data:[{yAxis:3,label:{formatter:"中性线",fontSize:9}}]}}]
+  },true);
+
+  // C 目标价：哑铃 + 中枢
+  const evs=TP.slice(0,6),dvals=evs.map(x=>x.chg);
   const mn=Math.min(0,...dvals),mx=Math.max(0,...dvals);
-  chart("chgDumb").setOption({
+  chart("tpDumb").setOption({
     tooltip:{trigger:"item",formatter:p=>{
-      const x=evs[p.dataIndex],r=x.kind==="RATING";
-      return `${x.date}<br/><b>${x.org} · ${x.who}</b><br/>${x.act}<br/>${r?x.ratingFrom+" → "+x.ratingTo:x.old+" → "+x.val}<br/>幅度 <b style="color:${dvals[p.dataIndex]>=0?"#e0483a":"#188a5c"}">${pct(dvals[p.dataIndex])}</b>`;
+      const x=evs[p.dataIndex];
+      return `${x.date}<br/><b>${x.org} · ${x.who}</b><br/>目标价 $${x.old} → $${x.val}<br/>评级 ${x.rating}<br/>幅度 <b style="color:${dvals[p.dataIndex]>=0?"#e0483a":"#188a5c"}">${pct(dvals[p.dataIndex])}</b>`;
     }},
-    grid:{left:142,right:66,top:16,bottom:26},
+    grid:{left:150,right:66,top:16,bottom:26},
     xAxis:{type:"value",min:100+mn-3,max:100+mx+5,...AX,
       axisLabel:{...AX.axisLabel,formatter:v=>(v-100).toFixed(0)+"%"}},
-    yAxis:{type:"category",inverse:true,data:evs.map(x=>`${x.org} ${x.act}`),...AX,
+    yAxis:{type:"category",inverse:true,data:evs.map(x=>`${x.org} ${x.who}`),...AX,
       axisLabel:{...AX.axisLabel,fontSize:10}},
     series:[
       {type:"line",data:[],markLine:{silent:true,symbol:"none",lineStyle:{color:"#cbd5e1",type:"dashed"},data:[{xAxis:100}]}},
@@ -1188,62 +1381,66 @@ function renderAnalyst(){
         }}
     ]
   },true);
-  chart("anBreadth").setOption({
-    tooltip:{trigger:"axis"},legend:{data:["上调","下调","净宽度"],top:0,textStyle:{fontSize:10}},
-    grid:{left:34,right:30,top:28,bottom:22},
-    xAxis:{type:"category",data:cons.weeks,...AX},
-    yAxis:[{type:"value",...AX},{type:"value",...AX,splitLine:{show:false}}],
-    series:[
-      {name:"上调",type:"bar",stack:"b",data:cons.breadth.map(n=>n>0?n:0),itemStyle:{color:"#e0483a"}},
-      {name:"下调",type:"bar",stack:"b",data:cons.breadth.map(n=>n<0?-n:0),itemStyle:{color:"#188a5c"}},
-      {name:"净宽度",type:"line",yAxisIndex:1,data:cons.breadth,smooth:true,symbolSize:6,
-        lineStyle:{color:"#2563eb",width:2},itemStyle:{color:"#2563eb"}}
-    ]
-  },true);
-  chart("anCenter").setOption({
-    tooltip:{trigger:"axis"},legend:{data:["EPS 中枢","目标价中枢"],top:0,textStyle:{fontSize:10}},
-    grid:{left:38,right:44,top:28,bottom:22},
-    xAxis:{type:"category",data:cons.weeks,...AX},
-    yAxis:[{type:"value",scale:true,name:"EPS",nameTextStyle:{fontSize:9,color:"#6b7280"},...AX},
-      {type:"value",scale:true,name:"$",nameTextStyle:{fontSize:9,color:"#6b7280"},...AX,splitLine:{show:false}}],
-    series:[
-      {name:"EPS 中枢",type:"line",data:cons.epsTrend,smooth:true,symbolSize:6,
-        lineStyle:{color:"#2563eb",width:2},itemStyle:{color:"#2563eb"},areaStyle:{color:"rgba(37,99,235,.07)"}},
-      {name:"目标价中枢",type:"line",yAxisIndex:1,data:cons.tpTrend,smooth:true,symbolSize:6,
-        lineStyle:{color:"#7c3aed",width:2,type:"dashed"},itemStyle:{color:"#7c3aed"}}
-    ]
-  },true);
-  chart("anRating").setOption({
-    tooltip:{trigger:"axis"},legend:{data:[`${RECENT_DAYS}天前`,"现在"],top:0,textStyle:{fontSize:10}},
-    grid:{left:36,right:14,top:28,bottom:22},
-    xAxis:{type:"category",data:["买入","持有","卖出"],...AX},
-    yAxis:{type:"value",...AX},
-    series:[
-      {name:`${RECENT_DAYS}天前`,type:"bar",data:[prev.buy,prev.hold,prev.sell],itemStyle:{color:"#cbd5e1"}},
-      {name:"现在",type:"bar",label:{show:true,position:"top",fontSize:9},data:[
-        {value:now.buy,itemStyle:{color:"#e0483a"}},{value:now.hold,itemStyle:{color:"#9ca3af"}},
-        {value:now.sell,itemStyle:{color:"#188a5c"}}]}
-    ]
+  chart("tpCenter").setOption({
+    tooltip:{trigger:"axis",valueFormatter:v=>"$"+v},grid:{left:38,right:14,top:16,bottom:22},
+    xAxis:{type:"category",data:cons.weeks,...AX},yAxis:{type:"value",scale:true,...AX},
+    series:[{type:"line",data:cons.tpTrend,smooth:true,symbolSize:6,
+      lineStyle:{color:"#7c3aed",width:2},itemStyle:{color:"#7c3aed"},areaStyle:{color:"rgba(124,58,237,.08)"}}]
   },true);
 }
-function renderAnalystTable(){
-  const last=new Date(D.analyst[0].date).getTime();
-  let rows=D.analyst.filter(x=>anFilter.scope!=="recent"||(last-new Date(x.date).getTime())/86400000<=RECENT_DAYS);
-  if(anFilter.dir==="up")rows=rows.filter(x=>x.dir>0);
-  if(anFilter.dir==="down")rows=rows.filter(x=>x.dir<0);
-  if(anFilter.org)rows=rows.filter(x=>x.org===anFilter.org);
-  const tags=[anFilter.scope==="recent"?`近${RECENT_DAYS}天`:"全部",anFilter.dir==="up"?"只看上调":anFilter.dir==="down"?"只看下调":"",anFilter.org?`机构：${anFilter.org}`:""].filter(Boolean);
-  $("anFilterInfo").innerHTML=`当前 <b>${rows.length}</b> 笔 · ${tags.join(" · ")}${rows.length<5?' <span class="badge warn">样本较少，方向判断请结合周度净宽度</span>':""}`;
-  document.querySelectorAll(".filterbar [data-scope]").forEach(b=>b.classList.toggle("on",b.dataset.scope===anFilter.scope));
-  document.querySelectorAll(".filterbar [data-dir]").forEach(b=>b.classList.toggle("on",anFilter.dir===b.dataset.dir));
-  $("anTableWrap").innerHTML=`<table><thead><tr><th class="l">日期</th><th class="l">机构</th><th class="l">分析师</th><th class="l">类型</th><th>旧值</th><th>新值</th><th>变动</th><th class="l">评级</th></tr></thead><tbody>
-    ${rows.length?rows.map(x=>{
-      const rate=x.kind==="RATING";
-      return `<tr class="${rate?"hl-row":""}"><td class="l">${x.date}</td><td class="l"><b>${x.org}</b></td><td class="l">${x.who}</td>
-      <td class="l"><span class="badge ${kindBadge(x.kind)}">${x.act}</span></td><td>${x.old}</td><td>${x.val}</td>
-      <td class="${cls(rate?x.dir:x.chg)}">${rate?(x.dir>0?"↑ 升档":"↓ 降档"):pct(x.chg)}</td>
-      <td class="l"><span class="badge ${x.rating==='买入'?'up':x.rating==='卖出'?'down':'gray'}">${x.rating}</span></td></tr>`;
-    }).join(""):`<tr><td colspan="8" class="l mut" style="padding:18px">没有符合条件的修正记录，试试「全部」或清除筛选。</td></tr>`}
+
+function renderTPTable(){
+  const last=new Date(D.targetPrices[0].date).getTime();
+  let rows=D.targetPrices.filter(x=>tpFilter.scope!=="recent"||(last-new Date(x.date).getTime())/86400000<=RECENT_DAYS);
+  if(tpFilter.dir==="up")rows=rows.filter(x=>x.dir>0);
+  if(tpFilter.dir==="down")rows=rows.filter(x=>x.dir<0);
+  if(tpFilter.org)rows=rows.filter(x=>x.org===tpFilter.org);
+  const tags=[tpFilter.scope==="recent"?`近${RECENT_DAYS}天`:"全部",tpFilter.dir==="up"?"只看上调":tpFilter.dir==="down"?"只看下调":"",tpFilter.org?`机构：${tpFilter.org}`:""].filter(Boolean);
+  $("tpFilterInfo").innerHTML=`当前 <b>${rows.length}</b> 笔 · ${tags.join(" · ")}${rows.length<5?' <span class="badge warn">样本较少，方向判断请结合中枢 8 周轨迹</span>':""}`;
+  document.querySelectorAll(".filterbar [data-scope]").forEach(b=>b.classList.toggle("on",b.dataset.scope===tpFilter.scope));
+  document.querySelectorAll(".filterbar [data-dir]").forEach(b=>b.classList.toggle("on",tpFilter.dir===b.dataset.dir));
+
+  // 质量判断：只针对目标价事件
+  const n=rows.length;
+  const signed=n?r2(rows.reduce((s,x)=>s+x.dir*(x.strength/100)*(x.cred==="高"?1:x.cred==="中"?.7:.4),0),1):0;
+  const upW=rows.filter(x=>x.dir>0).reduce((s,x)=>s+x.strength,0);
+  const dnW=rows.filter(x=>x.dir<0).reduce((s,x)=>s+x.strength,0);
+  const agreement=n?Math.round(Math.abs(upW-dnW)/Math.max(1,upW+dnW)*100):0;
+  const hiUp=rows.filter(x=>x.cred==="高"&&x.dir>0).length,hiDn=rows.filter(x=>x.cred==="高"&&x.dir<0).length;
+  let qv,qlv,qdesc,qact;
+  if(n<3){qv="信号不足";qlv="gray";qdesc=`只有 ${n} 笔目标价调整，样本不足以判断方向。`;qact="放进观察名单，等调整累积到 3 笔以上再看。"}
+  else if(agreement<25){qv="多空打架";qlv="gray";qdesc=`上调强度 ${upW} vs 下调强度 ${dnW}，方向一致度仅 ${agreement}%。`;qact="分析师分歧大，不宜据此建仓。"}
+  else if(signed>1.2&&hiUp>=2){qv="高质量上调";qlv="bull";qdesc=`净信号 +${signed}，头部机构高强度上调 ${hiUp} 笔，一致度 ${agreement}%。`;qact="目标价进入上行通道，偏多，结合一致预期上修确认。"}
+  else if(signed<-1.2&&hiDn>=2){qv="高质量下调";qlv="bear";qdesc=`净信号 ${signed}，头部机构高强度下调 ${hiDn} 笔，一致度 ${agreement}%。`;qact="卖方在降目标价，偏空，注意估值下修风险。"}
+  else if(signed>0){qv="温和上调";qlv="bull";qdesc=`净信号 +${signed}，以上调为主但强度/机构分量不足。`;qact="方向偏多但不够硬，作为佐证而非主信号。"}
+  else{qv="温和下调";qlv="bear";qdesc=`净信号 ${signed}，以下调为主但强度有限。`;qact="方向偏空，力度不足，等头部机构跟进再重视。"}
+  $("tpQuality").innerHTML=`
+    <div class="quality ${qlv}">
+      <div class="qhead"><span class="qtag">目标价修正质量</span><b>${qv}</b><span class="qscore">净信号 ${signed>=0?"+":""}${signed} · 一致度 ${agreement}%</span></div>
+      <div class="qdesc">${qdesc}</div><div class="qact"><b>怎么用：</b>${qact}</div>
+    </div>
+    <div class="qlegend">口径：净信号 = Σ(方向×强度/100×可信度权重[高1/中0.7/低0.4])；一致度 = |上调强度−下调强度|/(上调+下调)。<b>强度</b>=幅度×机构权重×改口折扣；<b>可信度</b>高=头部机构且改口≤1次、低=改口≥2次。</div>`;
+
+  const chartRows=[...rows].sort((a,b)=>b.strength-a.strength).slice(0,12).reverse();
+  const sData=chartRows.map(x=>({value:r2(x.dir*x.strength,1),
+    itemStyle:{color:(x.dir>0?"#e0483a":"#188a5c"),opacity:x.cred==="低"?.42:.9}}));
+  chart("tpStrength").setOption({
+    tooltip:{trigger:"item",formatter:p=>{const x=chartRows[p.dataIndex];
+      return `${x.date}<br/><b>${x.org} · ${x.who}</b><br/>$${x.old} → $${x.val}（${pct(x.chg)}）<br/>评级 ${x.rating} · 强度 ${x.strength} · 可信度${x.cred}`}},
+    grid:{left:150,right:44,top:8,bottom:22},
+    xAxis:{type:"value",min:-100,max:100,...AX,axisLabel:{...AX.axisLabel,formatter:v=>Math.abs(v)}},
+    yAxis:{type:"category",data:chartRows.map(x=>`${x.org.slice(0,4)} ${x.who}`),...AX,axisLabel:{...AX.axisLabel,fontSize:9.5}},
+    series:[{type:"bar",data:sData,barWidth:"62%",
+      markLine:{silent:true,symbol:"none",lineStyle:{color:"#94a3b8",width:1},data:[{xAxis:0}]},
+      label:{show:true,position:"right",fontSize:9,formatter:p=>p.value===0?"":Math.abs(p.value)}}]
+  },true);
+
+  $("tpTableWrap").innerHTML=`<table><thead><tr><th class="l">日期</th><th class="l">机构</th><th class="l">分析师</th><th>旧目标价</th><th>新目标价</th><th>变动</th><th>强度</th><th>可信度</th><th class="l">该机构评级</th></tr></thead><tbody>
+    ${n?rows.map(x=>`<tr><td class="l">${x.date}</td><td class="l"><b>${x.top?'<span class="dot-top"></span>':""}${x.org}</b></td>
+      <td class="l">${x.who}${x.flips>=2?' <span class="badge warn" title="该分析师反复改口">↺'+x.flips+'</span>':""}</td>
+      <td>$${x.old}</td><td>$${x.val}</td><td class="${cls(x.chg)}">${pct(x.chg)}</td>
+      <td><div class="strcell"><span class="strbar"><i style="width:${x.strength}%;background:${x.dir>0?"#e0483a":"#188a5c"};opacity:${x.cred==="低"?.5:1}"></i></span><span class="strnum">${x.strength}</span></div></td>
+      <td>${credBadge(x)}</td><td class="l"><span class="badge ${x.rating==="超买"?"up":x.rating==="买入"?"up":x.rating==="超卖"?"down":x.rating==="卖出"?"down":"gray"}">${x.rating}</span></td></tr>`).join(""):`<tr><td colspan="9" class="l mut" style="padding:18px">没有符合条件的记录，试试「全部」或清除筛选。</td></tr>`}
     </tbody></table>`;
 }
 let holdSel="avg"; // avg | 机构名
@@ -1252,6 +1449,39 @@ function renderHolding(){
   const inProfit=H.filter(h=>h.float>0).length;
   const avgCost=r2(H.reduce((a,h)=>a+h.cost,0)/H.length,2);
   const bigAdd=H.filter(h=>h.chgPct>20).length;
+  // 成本密集区：先算出可供判断的结论与逐点示例（全部来自上面的真实序列）
+  const li=qs.length-1,curPx=pxHist[li],curCost=avgCostHist[li];
+  let flipI=-1;for(let i=0;i<qs.length;i++)if(pxHist[i]>avgCostHist[i]){flipI=i;break;}
+  const costNow=holdHist.map(h=>h.series[li].cost);
+  const bandLo=Math.min(...costNow),bandHi=Math.max(...costNow);
+  const profNow=costNow.filter(v=>v<curPx).length;
+  const trapCnt=qs.map((_,i)=>holdHist.filter(h=>h.series[i].cost>pxHist[i]).length);
+  const trapPeak=Math.max(...trapCnt),peakI=trapCnt.indexOf(trapPeak);
+  const devPct=r2((curPx-bandHi)/bandHi*100,1);
+  const isBull=flipI>=0&&curPx>curCost;
+  const costRead=`<div class="costread ${isBull?'':'bear'}">
+    <div class="crhead"><span class="crtag">${isBull?'已反转 · 整体浮盈':'整体套牢'}</span>
+      <b>${flipI>=0?qs[flipI]+' 股价站上成本重心':'股价仍未站上成本重心'}</b></div>
+    <div class="crbody">机构成本重心 8 季从 <em>$${avgCostHist[0]}</em> 移到 <em>$${curCost}</em>，同期股价从 <em>$${pxHist[0]}</em> 到 <em>$${curPx}</em>。
+      ${flipI>=0?'在 <em>'+qs[flipI]+'</em> 两线交叉，机构整体由套牢翻成浮盈。':'两线未交叉，机构整体仍在套牢。'}
+      最新一季 ${H.length} 家机构中 <em>${profNow} 家浮盈</em>、${H.length-profNow} 家套牢，整体盈亏 <em>${pct(r2((curPx-curCost)/curCost*100,1))}</em>。
+      套牢家数峰值在 <em>${qs[peakI]}（${trapPeak} 家）</em>，到最新季剩 <em>${trapCnt[li]} 家</em>${trapCnt[li]===0?'，套牢盘已全部解套':'，仍有套牢盘未解套'}——这就是点云由绿转红的迁移过程。</div>
+    <div class="cract">怎么用：淡紫带 <em>$${bandLo}–$${bandHi}</em> 是机构成本扎堆的价格区间，回踩到这里容易出现承接，可作支撑参考；当前股价 <em>$${curPx}</em> ${devPct>0?'高出密集区上沿 '+devPct+'%，偏离偏大，要防获利回吐':'仍在密集区之内，离支撑更近'}。绿点越多，上方解套抛压越重。</div>
+  </div>`;
+  let demo=null;
+  for(const h of holdHist){for(let qi=1;qi<qs.length;qi++){
+    const s=h.series[qi],pv=h.series[qi-1];
+    if(s.delta>0){demo={fund:h.fund,q:s.q,prevShares:pv.shares,prevCost:pv.cost,vwap:s.vwap,
+      delta:s.delta,newShares:s.shares,newCost:s.cost,px:pxHist[qi],floatVal:s.float};break;}
+  }if(demo)break;}
+  const demoHTML=demo?`<details class="calcdemo"><summary>算给你看：图上每一个点是怎么算出来的（${demo.fund} · ${demo.q}）</summary>
+    <div class="calcdemo-body">
+      <div class="cd-block"><b>① 起点：</b>上一季 13F 显示 ${demo.fund} 持股 <b>${(demo.prevShares/1e4).toFixed(1)} 万股</b>，前几季推出来的成本是 <b>$${demo.prevCost}</b>。</div>
+      <div class="cd-block"><b>② 发生了什么：</b>本季 13F 显示它<b>增持了 ${(demo.delta/1e4).toFixed(1)} 万股</b>。13F 不写买入价，用当季成交均价 VWAP <b>$${demo.vwap}</b> 近似。</div>
+      <div class="cd-block cd-hl"><b>③ 算新成本：</b>( <code>${(demo.prevShares/1e4).toFixed(1)}万×$${demo.prevCost}</code> + <code>${(demo.delta/1e4).toFixed(1)}万×$${demo.vwap}</code> ) ÷ <code>${(demo.newShares/1e4).toFixed(1)}万</code> = <b>$${demo.newCost}</b>。<b>这就是图上 ${demo.q} 那个点的高度。</b></div>
+      <div class="cd-block"><b>④ 判红绿：</b>当季末股价 <b>$${demo.px}</b> ${demo.floatVal>0?`&gt; 成本 $${demo.newCost}，<span class="up">浮盈 ${pct(demo.floatVal)}，画红点</span>`:`&lt; 成本 $${demo.newCost}，<span class="down">套牢，画绿点</span>`}。</div>
+      <div class="cd-block"><b>⑤ 推广：</b>8 家机构 × 8 季 = 64 个点，每个点都这么算。点越大 = 当季持股越多；点越高 = 成本越高。减持不改变成本，所以绿点常是「高位买的、一直没卖」。</div>
+    </div></details>`:"";
   $("v-holding").innerHTML=`
   <div class="tip warn"><b>为什么要算成本、为什么要看历史：</b>13F 只报季末股数与市值，<b>不披露买入成本</b>。
   这里用「季度间股数变化 × 当季成交均价」逐季推演，再把 8 个季度连成线——
@@ -1278,8 +1508,9 @@ function renderHolding(){
         <div class="srcnote"><b>计算</b>：整体浮盈率 <code>(季末股价 − 加权平均成本) / 加权平均成本 × 100</code>，逐季重算一次。红=浮盈、绿=浮亏；与上一张图是同一组成本/股价的不同表达，用来看盈亏反转的连续性。</div>
       </div></div>
     <div class="card"><div class="chead"><h2>③ 成本密集区迁移</h2><span class="sub">套牢盘/支撑位随季度移动</span></div>
-      <div class="cbody"><div id="bucketHistChart" class="mini"></div>
-        <div class="srcnote"><b>计算</b>：把 8 家机构的推算成本按现价的 <code>55% → 55%+6×12%</code> 分成 6 个价格区间，柱高 = 成本落在该区间的机构数，逐季堆叠。密集区上移说明机构加仓成本抬高（或套牢盘上移），密集区下移说明低位吸筹/止损出清。</div>
+      <div class="cbody">${costRead}<div id="bucketHistChart" class="mini-lg"></div>
+        <div class="srcnote"><b>字段口径</b>：横轴 = 13F 季度；每个圆点 = 一家机构该季的<b>推算成本</b>，<b>点越大 = 当季持股越多</b>。<b>绿点 = 套牢</b>（成本高于当季股价）、<b>红点 = 浮盈</b>；蓝线 = 当季股价，紫虚线 = 按股数加权的成本重心，淡紫带 = 最新季成本密集区（支撑参考）。成本按「13F 股数变化 × 当季 VWAP」逐季推算，<b>非机构真实建仓价</b>，且 13F 滞后 ≤45 天。逐笔算法见下方「算给你看」。</div>
+        ${demoHTML}
       </div></div>
   </div>
 
@@ -1329,19 +1560,41 @@ function drawProfitHist(){
   },true);
 }
 function drawBucketHist(){
-  const {quarters:qs,costBucketsHist}=D;
-  const nB=6;
-  const series=Array.from({length:nB},(_,bi)=>({
-    name:"$"+(costBucketsHist[0][bi]?costBucketsHist[0][bi].lo:""),
-    type:"bar",stack:"b",
-    data:costBucketsHist.map(bk=>bk[bi].n),
-    itemStyle:{color:["#c4b5fd","#a78bfa","#8b5cf6","#7c3aed","#6d28d9","#5b21b6"][bi]}
-  }));
+  const {quarters:qs,holdHist,pxHist}=D;
+  // 每个点 = 一家机构某季的推算成本；拆成红/绿两组，让图例直接说明浮盈/套牢
+  const ups=[],dns=[];
+  holdHist.forEach(h=>{
+    h.series.forEach((s,qi)=>{
+      const floatVal=r2((pxHist[qi]-s.cost)/s.cost*100,1);
+      const dot={value:[qi,s.cost],fund:h.fund,style:h.style,shares:s.shares,floatVal,
+        symbolSize:8+Math.min(13,Math.sqrt(Math.max(1,s.shares))/900),
+        itemStyle:{color:floatVal<0?"#188a5c":"#e0483a",opacity:.82,
+          borderColor:"#fff",borderWidth:.8}};
+      (floatVal<0?dns:ups).push(dot);
+    });
+  });
+  const li=qs.length-1,costs=holdHist.map(h=>h.series[li].cost);
+  const lo=Math.min(...costs),hi=Math.max(...costs);
   chart("bucketHistChart").setOption({
-    tooltip:{trigger:"axis"},legend:{show:false},
-    grid:{left:40,right:14,top:18,bottom:24},
-    xAxis:{type:"category",data:qs,...AX},yAxis:{type:"value",name:"机构数",...AX},
-    series
+    tooltip:{trigger:"item",formatter:p=>{
+      if(p.seriesType==="scatter") return `${p.data.fund}<br/>${qs[p.value[0]]} · 成本 <b>$${p.value[1]}</b><br/>持股 ${(p.data.shares/1e4).toFixed(1)}万股<br/>${p.data.floatVal<0?'套牢':'浮盈'} ${pct(p.data.floatVal)}`;
+      return `${qs[p.dataIndex]} · ${p.seriesName} <b>$${Number(p.value).toFixed(2)}</b>`;
+    }},
+    legend:{data:["当季股价","成本重心","浮盈","套牢"],top:0,fontSize:10},
+    grid:{left:46,right:16,top:28,bottom:26},
+    xAxis:{type:"category",data:qs,...AX},
+    yAxis:{type:"value",scale:true,name:"$",...AX},
+    series:[
+      {name:"当季股价",type:"line",data:pxHist,smooth:true,symbol:"none",
+        lineStyle:{color:"#2563eb",width:2.5},itemStyle:{color:"#2563eb"},z:2},
+      {name:"成本重心",type:"line",data:D.avgCostHist,smooth:true,symbol:"circle",symbolSize:5,
+        lineStyle:{color:"#7c3aed",width:2,type:"dashed"},itemStyle:{color:"#7c3aed"},z:3},
+      {name:"浮盈",type:"scatter",data:ups,z:4,
+        markArea:{silent:true,itemStyle:{color:"rgba(124,58,237,.05)"},
+          label:{show:true,position:"insideTop",formatter:"当前成本密集区（支撑参考）",color:"#8b5cf6",fontSize:9},
+          data:[[{yAxis:lo},{yAxis:hi}]]}},
+      {name:"套牢",type:"scatter",data:dns,z:4}
+    ]
   },true);
 }
 /* ============ 国会议员（条件化打分，深度重点） ============ */
